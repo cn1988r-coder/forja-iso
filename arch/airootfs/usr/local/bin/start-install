@@ -5,6 +5,14 @@ if (( EUID != 0 )); then
   exec sudo /usr/local/bin/start-install
 fi
 
+repo_source="/usr/share/central-arch/repo"
+repo_mount="/run/archinstall-repo"
+if ! mountpoint -q "$repo_mount"; then
+  install -d "$repo_mount"
+  mount --bind "$repo_source" "$repo_mount"
+  mount -o remount,bind,ro "$repo_mount"
+fi
+
 clear
 cat <<'BANNER'
 ========================================
@@ -22,16 +30,15 @@ case "$mode" in
     exec archinstall --config /usr/share/central-arch/archinstall-online.json
     ;;
   2)
-    mirror_root="/usr/share/central-arch/repo"
     for database in core/os/x86_64/core.db extra/os/x86_64/extra.db aur/central-arch-aur.db; do
-      if [[ ! -s "$mirror_root/$database" ]]; then
+      if [[ ! -s "$repo_mount/$database" ]]; then
         echo "Offline repository is incomplete: $database" >&2
         read -r -p "Press Enter to return..." _
         exit 1
       fi
     done
     cat > /etc/pacman.d/mirrorlist <<'EOF'
-Server = file:///usr/share/central-arch/repo/$repo/os/$arch
+Server = file:///run/archinstall-repo/$repo/os/$arch
 EOF
     echo "Starting official Archinstall with the local ISO package mirror..."
     exec archinstall --offline --config /usr/share/central-arch/archinstall-offline.json
