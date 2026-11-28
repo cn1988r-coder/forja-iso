@@ -5,9 +5,15 @@ if ! id aurbuilder >/dev/null 2>&1; then useradd -m aurbuilder; fi
 printf 'aurbuilder ALL=(ALL) NOPASSWD: ALL\n' >/etc/sudoers.d/aurbuilder
 chmod 440 /etc/sudoers.d/aurbuilder
 chown -R aurbuilder:aurbuilder /tmp/aurbuild /repo
-# Build library first because Pamac depends on it.
-for pkg in libpamac-aur pamac-aur ferdium; do
+
+build_aur() {
+  local pkg="$1"
   su - aurbuilder -c "cd /tmp/aurbuild && git clone --depth 1 https://aur.archlinux.org/${pkg}.git ${pkg} && cd ${pkg} && makepkg --syncdeps --noconfirm"
   find "/tmp/aurbuild/${pkg}" -maxdepth 1 -name '*.pkg.tar.zst' -exec cp {} /repo/ \;
-done
-repo-add /repo/customrepo.db.tar.gz /repo/*.pkg.tar.zst
+}
+
+# Build and install the library first so makepkg can resolve Pamac's versioned dependency.
+build_aur libpamac-aur
+pacman -U --noconfirm /repo/libpamac-aur-*.pkg.tar.zst
+build_aur pamac-aur
+build_aur ferdium
