@@ -1,4 +1,6 @@
 base
+xorg-server
+mesa
 bash
 linux-lts
 linux-lts-headers
