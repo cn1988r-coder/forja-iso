@@ -18,12 +18,27 @@ cp -a calamares/modules/. "$PROFILE/airootfs/etc/calamares/modules/"
 # Build AUR packages separately and publish them in one identically named
 # repository for both mkarchiso (file:///repo) and the live installer.
 shopt -s nullglob
-aur_packages=(/repo/libpamac-aur-*.pkg.tar.zst /repo/pamac-aur-*.pkg.tar.zst /repo/ferdium-*.pkg.tar.zst /repo/papirus-folders-*.pkg.tar.zst /repo/bibata-cursor-theme-*.pkg.tar.zst /repo/calamares-*.pkg.tar.zst)
-if (( ${#aur_packages[@]} != 6 )); then
-  printf 'Expected six AUR packages (Pamac, Ferdium, Papirus folders, Bibata and Calamares); found %s.\n' "${#aur_packages[@]}" >&2
-  printf 'AUR artifacts: %s\n' "${aur_packages[*]:-none}" >&2
+aur_packages=(/repo/*.pkg.tar.zst)
+if (( ${#aur_packages[@]} == 0 )); then
+  echo "No AUR package artifacts were produced." >&2
   exit 1
 fi
+
+# Validate package identities from metadata, not filenames or a brittle fixed
+# artifact count (makepkg may also emit split debug packages).
+declare -A built_packages=()
+for package_file in "${aur_packages[@]}"; do
+  package_name=$(pacman -Qp --print-format '%n' "$package_file")
+  built_packages["$package_name"]=1
+done
+required_packages=(libpamac-aur pamac-aur ferdium papirus-folders bibata-cursor-theme calamares)
+for package_name in "${required_packages[@]}"; do
+  if [[ -z "${built_packages[$package_name]:-}" ]]; then
+    printf 'Required AUR package is missing: %s\\n' "$package_name" >&2
+    printf 'Built packages: %s\\n' "${!built_packages[*]}" >&2
+    exit 1
+  fi
+done
 
 repo-add /repo/central-arch-aur.db.tar.gz "${aur_packages[@]}"
 install -d "$PROFILE/airootfs/usr/share/central-arch/repo"

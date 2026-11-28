@@ -5,13 +5,14 @@ systemctl enable NetworkManager
 systemctl enable bluetooth
 systemctl enable lightdm
 
+# System dconf defaults apply to both the live session and newly created users.
 install -d /etc/dconf/profile /etc/dconf/db/local.d
 cat > /etc/dconf/profile/user <<'EOF'
 user-db:user
 system-db:local
 EOF
 
-cat > /etc/dconf/db/local.d/00-mate-modern <<'EOF'
+cat > /etc/dconf/db/local.d/00-central-arch <<'EOF'
 [org/mate/interface]
 gtk-theme='Materia-dark'
 icon-theme='Papirus-Dark'

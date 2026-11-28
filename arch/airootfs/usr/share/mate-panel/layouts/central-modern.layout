@@ -1,35 +1,42 @@
-# MATE panel layout: traditional menu and task list, centered clock, tray at right.
-[Toplevel top]
-orientation=top
-expand=true
+# Central Arch single-panel MATE layout.
+# Menu and task list at the left; clock and system tray at the right.
+
+[Toplevel bottom]
+enable-buttons=false
 size=40
-auto-hide=false
+screen=0
+monitor=0
+expand=true
+orientation=bottom
 
 [Object menu]
-object-type=applet
-applet-iid=MateMenuAppletFactory::MateMenuApplet
-toplevel-id=top
-position=0
 locked=true
+position=0
+panel-right-stick=false
+toplevel-id=bottom
+applet-iid=MateMenuAppletFactory::MateMenuApplet
+object-type=applet
 
 [Object window-list]
-object-type=applet
-applet-iid=WnckletFactory::WindowListApplet
-toplevel-id=top
-position=120
 locked=true
+position=10
+panel-right-stick=false
+toplevel-id=bottom
+applet-iid=WnckletFactory::WindowListApplet
+object-type=applet
 
 [Object clock]
-object-type=applet
-applet-iid=ClockAppletFactory::ClockApplet
-toplevel-id=top
-position=512
 locked=true
+position=70
+panel-right-stick=true
+toplevel-id=bottom
+applet-iid=ClockAppletFactory::ClockApplet
+object-type=applet
 
 [Object notification-area]
-object-type=applet
-applet-iid=NotificationAreaAppletFactory::NotificationArea
-toplevel-id=top
-position=1024
-panel-right-stick=true
 locked=true
+position=0
+panel-right-stick=true
+toplevel-id=bottom
+applet-iid=NotificationAreaAppletFactory::NotificationArea
+object-type=applet

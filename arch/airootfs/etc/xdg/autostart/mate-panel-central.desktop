@@ -1,8 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=MATE Panel
-Comment=Traditional MATE panel with Central Arch layout
-Exec=mate-panel --layout=central-modern
-OnlyShowIn=MATE;
-NoDisplay=true
-X-MATE-Autostart-Phase=Panel

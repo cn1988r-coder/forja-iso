@@ -80,7 +80,24 @@ assert "calamares" not in iso_packages, "Calamares is appended dynamically by bu
 assert "xfce4" not in iso_packages and "xfce4-goodies" not in iso_packages, "Package groups cause interactive selection in CI"
 assert {"linux-firmware", "xorg-server", "mesa", "mate-applets", "arch-install-scripts"} <= set(iso_packages), "Live ISO is missing firmware or the graphical stack"
 assert len(iso_packages) == len(set(iso_packages)), "ISO package list contains duplicates"
-print("Calamares, online pacstrap, and AUR repository checks passed.")
+
+layout_path = root / "arch/airootfs/usr/share/mate-panel/layouts/central-modern.layout"
+layout = layout_path.read_text(encoding="utf-8")
+assert "[Toplevel bottom]" in layout and "orientation=bottom" in layout and "size=40" in layout
+assert "MateMenuAppletFactory::MateMenuApplet" in layout
+assert "WnckletFactory::WindowListApplet" in layout
+assert "ClockAppletFactory::ClockApplet" in layout
+assert "NotificationAreaAppletFactory::NotificationArea" in layout
+assert "panel-right-stick=true" in layout, "Clock and system tray must be anchored to the right"
+assert "[Toplevel top]" not in layout, "The desktop must use one bottom panel"
+assert not (root / "arch/airootfs/etc/xdg/autostart/mate-panel-central.desktop").exists(), "Do not start a second panel through autostart"
+
+assert "aur_packages=(/repo/*.pkg.tar.zst)" in build_script, "Repository assembly must include split/debug package artifacts"
+assert "pacman -Qp --print-format '%n'" in build_script, "AUR artifacts must be validated by package metadata"
+assert "required_packages=(libpamac-aur pamac-aur ferdium papirus-folders bibata-cursor-theme calamares)" in build_script
+assert "!= 6" not in build_script, "Do not assume every AUR build emits exactly one package"
+
+print("Package, MATE layout, Calamares configuration and AUR repository checks passed.")
 PY
 bash -n arch/airootfs/usr/local/bin/central-arch-pacstrap
 bash -n arch/airootfs/root/customize_airootfs.sh
