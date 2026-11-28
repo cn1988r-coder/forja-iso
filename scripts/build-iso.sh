@@ -24,18 +24,17 @@ if (( ${#aur_packages[@]} == 0 )); then
   exit 1
 fi
 
-# Validate package identities from metadata, not filenames or a brittle fixed
-# artifact count (makepkg may also emit split debug packages).
+# Validate package identities from metadata, using pacman's portable query output.
 declare -A built_packages=()
 for package_file in "${aur_packages[@]}"; do
-  package_name=$(pacman -Qp --print-format '%n' "$package_file")
+  package_name=$(pacman -Qp "$package_file" | awk '{print $1}')
   built_packages["$package_name"]=1
 done
 required_packages=(libpamac-aur pamac-aur ferdium papirus-folders bibata-cursor-theme calamares)
 for package_name in "${required_packages[@]}"; do
   if [[ -z "${built_packages[$package_name]:-}" ]]; then
-    printf 'Required AUR package is missing: %s\\n' "$package_name" >&2
-    printf 'Built packages: %s\\n' "${!built_packages[*]}" >&2
+    printf 'Required AUR package is missing: %s\n' "$package_name" >&2
+    printf 'Built packages: %s\n' "${!built_packages[*]}" >&2
     exit 1
   fi
 done
