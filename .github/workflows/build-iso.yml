@@ -12,30 +12,40 @@ permissions:
   contents: read
 jobs:
   build:
-    runs-on: ubuntu-latest
-    container:
-      image: archlinux:latest
-      options: --privileged
+    # Pinned to the stable, simpler Ubuntu 24.04 host instead of ubuntu-latest.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
     steps:
       - uses: actions/checkout@v4
-      - name: Prepare Arch build environment
+
+      - name: Prepare output directory
+        run: mkdir -p out
+
+      - name: Pull official Arch build container
+        run: docker pull archlinux:latest
+
+      - name: Build AUR packages and ISO inside Arch container
         run: |
-          pacman -Syu --noconfirm
-          pacman -S --noconfirm archiso git base-devel sudo squashfs-tools xorriso dosfstools mtools
-      - name: Build AUR packages separately
-        run: |
-          bash scripts/build-aur-packages.sh
-      - name: Build ISO with official Archiso
-        run: |
-          bash scripts/build-iso.sh
-      - name: Verify image and SHA256
-        run: |
-          ISO=$(find out -maxdepth 1 -type f -name '*.iso' -print -quit)
-          test -n "$ISO"
-          file "$ISO"
-          sha256sum "$ISO" | tee out/SHA256SUMS
-          test -s "$ISO"
-      - uses: actions/upload-artifact@v4
+          docker run --rm --privileged --network host \
+            --security-opt seccomp=unconfined \
+            -v "$GITHUB_WORKSPACE:/repo" \
+            -w /repo \
+            archlinux:latest \
+            bash -lc '
+              set -euo pipefail
+              pacman -Syu --noconfirm
+              pacman -S --noconfirm archiso git base-devel sudo squashfs-tools xorriso dosfstools mtools
+              bash scripts/build-aur-packages.sh
+              bash scripts/build-iso.sh
+              ISO=$(find out -maxdepth 1 -type f -name "*.iso" -print -quit)
+              test -n "$ISO"
+              file "$ISO"
+              sha256sum "$ISO" | tee out/SHA256SUMS
+              test -s "$ISO"
+            '
+
+      - name: Upload ISO and checksum
+        uses: actions/upload-artifact@v4
         with:
           name: central-arch-iso
           path: out/*
