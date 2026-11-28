@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 systemctl enable NetworkManager
-systemctl enable bluetooth
-systemctl enable lightdm
 
-# Make the text installer the default console experience.
+# Start the official Archinstall text interface automatically on tty1.
+install -d /etc/profile.d
 cat > /etc/profile.d/central-arch-installer.sh <<'EOF'
 if [[ -z "${DISPLAY:-}" && "$(tty 2>/dev/null || true)" == /dev/tty1 && -z "${CENTRAL_ARCH_INSTALLER_STARTED:-}" ]]; then
   export CENTRAL_ARCH_INSTALLER_STARTED=1
