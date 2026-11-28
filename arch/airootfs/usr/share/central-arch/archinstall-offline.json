@@ -69,6 +69,7 @@
   ],
   "custom_commands": [
     "install -d /etc/skel/.config/gtk-3.0; printf '%s\\n' '[Settings]' 'gtk-theme-name=Materia-dark' 'gtk-icon-theme-name=Papirus-Dark' 'gtk-cursor-theme-name=Bibata-Modern-Ice' 'gtk-cursor-theme-size=24' 'gtk-font-name=Noto Sans 10' > /etc/skel/.config/gtk-3.0/settings.ini; for home in /home/*; do [ -d \"$home\" ] || continue; install -d \"$home/.config/gtk-3.0\"; cp /etc/skel/.config/gtk-3.0/settings.ini \"$home/.config/gtk-3.0/settings.ini\"; chown -R \"$(stat -c '%U:%G' \"$home\")\" \"$home/.config\"; done",
+    "install -d /etc/lightdm/lightdm.conf.d; printf '%s\\n' '[Seat:*]' 'greeter-session=lightdm-gtk-greeter' > /etc/lightdm/lightdm.conf.d/10-gtk-greeter.conf; systemctl enable NetworkManager bluetooth lightdm; systemctl set-default graphical.target",
     "awk 'BEGIN{skip=0} /^\\[central-arch-aur\\]/{skip=1;next} /^\\[/{skip=0} !skip{print}' /etc/pacman.conf > /etc/pacman.conf.new && mv /etc/pacman.conf.new /etc/pacman.conf; printf 'Server = https://geo.mirror.pkgbuild.com/$repo/os/$arch\\n' > /etc/pacman.d/mirrorlist"
   ],
   "bootloader": "grub-install",
