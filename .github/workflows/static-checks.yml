@@ -1,0 +1,26 @@
+name: Static checks
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '**'
+      - '!*.iso'
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check profile files and shell syntax
+        run: |
+          set -euo pipefail
+          test -f arch/profiledef.sh
+          test -f arch/packages.x86_64
+          test -f arch/airootfs/root/customize_airootfs.sh
+          bash -n arch/profiledef.sh arch/airootfs/root/customize_airootfs.sh
+          bash -n scripts/*.sh
+          test -f calamares/settings.conf
+          test -f calamares/modules.conf
+          echo "Static checks passed."
