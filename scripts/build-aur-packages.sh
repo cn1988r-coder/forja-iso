@@ -25,5 +25,16 @@ su - aurbuilder -c 'gpg --keyserver hkps://keyserver.ubuntu.com --recv-keys AB6D
 
 # Required desktop assets and the Arch-native Calamares installer for the live ISO.
 build_aur papirus-folders
+
+# Bibata requires clickgen >= 2.0.0 from the AUR; build and install that
+# dependency before invoking makepkg for the cursor package.
+build_aur python-clickgen
+clickgen_packages=(/repo/python-clickgen-*.pkg.tar.zst)
+if (( ${#clickgen_packages[@]} == 0 )); then
+  echo "python-clickgen package artifact was not produced." >&2
+  exit 1
+fi
+pacman -U --noconfirm "${clickgen_packages[@]}"
+
 build_aur bibata-cursor-theme
 build_aur calamares
