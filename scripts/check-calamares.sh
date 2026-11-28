@@ -92,8 +92,8 @@ assert "panel-right-stick=true" in layout, "Clock and system tray must be anchor
 assert "[Toplevel top]" not in layout, "The desktop must use one bottom panel"
 assert not (root / "arch/airootfs/etc/xdg/autostart/mate-panel-central.desktop").exists(), "Do not start a second panel through autostart"
 
-assert "aur_packages=(/repo/*.pkg.tar.zst)" in build_script, "Repository assembly must include split/debug package artifacts"
-assert "pacman -Qp --print-format '%n'" in build_script, "AUR artifacts must be validated by package metadata"
+assert 'aur_packages=("${REPO_SRC}"/*.pkg.tar.zst)' in build_script, "Repository assembly must include split/debug package artifacts"
+assert 'pacman -Qp "$package_file" | awk \'{print $1}\'' in build_script, "AUR artifacts must be validated by package metadata"
 assert "required_packages=(libpamac-aur pamac-aur ferdium papirus-folders bibata-cursor-theme calamares)" in build_script
 assert "!= 6" not in build_script, "Do not assume every AUR build emits exactly one package"
 
