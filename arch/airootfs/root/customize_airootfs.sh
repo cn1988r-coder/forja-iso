@@ -5,7 +5,6 @@ systemctl enable NetworkManager
 systemctl enable bluetooth
 systemctl enable lightdm
 
-# MATE dark desktop defaults for every newly created user.
 install -d /etc/dconf/profile /etc/dconf/db/local.d
 cat > /etc/dconf/profile/user <<'EOF'
 user-db:user
@@ -38,17 +37,7 @@ show-date=true
 [org/mate/caja/preferences]
 show-hidden-files=false
 always-use-location-entry=false
-
-[org/mate/desktop/interface]
-gtk-theme='Materia-dark'
-icon-theme='Papirus-Dark'
-cursor-theme='Bibata-Modern-Ice'
-font-name='Noto Sans 10'
 EOF
-
-install -d /usr/share/mate-panel/layouts
-# The Archiso overlay ships this layout before the MATE session starts.
-test -s /usr/share/mate-panel/layouts/central-modern.layout
 
 install -d /etc/skel/.config/gtk-3.0
 cat > /etc/skel/.config/gtk-3.0/settings.ini <<'EOF'
