@@ -1,13 +1,6 @@
 name: Build ISO
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - 'arch/**'
-      - 'calamares/**'
-      - 'scripts/**'
-      - '.github/workflows/build-iso.yml'
 permissions:
   contents: read
 jobs:
