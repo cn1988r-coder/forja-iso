@@ -21,4 +21,4 @@ build_aur ferdium
 # Required desktop assets and the Arch-native Calamares installer for the live ISO.
 build_aur papirus-folders
 build_aur bibata-cursor-theme
-build_aur calamares-git
+build_aur calamares
