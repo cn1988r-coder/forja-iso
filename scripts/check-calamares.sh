@@ -50,7 +50,7 @@ manifest = root / "arch/airootfs/usr/share/central-arch/installed-packages.x86_6
 packages = [line.strip() for line in manifest.read_text().splitlines() if line.strip() and not line.lstrip().startswith("#")]
 assert {"base", "linux-lts", "linux-firmware", "mkinitcpio", "btrfs-progs", "grub", "efibootmgr"} <= set(packages)
 assert "calamares" not in packages, "Calamares is a live-ISO-only package"
-assert {"libpamac-aur", "pamac-aur", "ferdium"}.isdisjoint(packages), "AUR packages must be appended from the generated ISO repository"
+assert {"libpamac-aur", "pamac-aur", "ferdium", "papirus-folders", "bibata-cursor-theme", "calamares-git"}.isdisjoint(packages), "AUR packages must be appended from the generated ISO repository"
 
 live_pacman = (root / "arch/airootfs/etc/pacman.conf").read_text()
 assert "[central-arch-aur]" in live_pacman, "Live pacman config is missing the AUR repository section"
@@ -68,8 +68,13 @@ assert 'pacstrap -K -C /etc/pacman.conf "$target_root"' in pacstrap_script, "pac
 assert 'install -D -m 0644 "$clean_pacman_conf" "$target_root/etc/pacman.conf"' in pacstrap_script, "Installed system must receive the clean official-repository configuration"
 
 aur_builder = (root / "scripts/build-aur-packages.sh").read_text()
-for package in ("libpamac-aur", "pamac-aur", "ferdium"):
+for package in ("libpamac-aur", "pamac-aur", "ferdium", "papirus-folders", "bibata-cursor-theme", "calamares-git"):
     assert f"build_aur {package}" in aur_builder, f"AUR build is missing {package}"
+
+iso_packages = [line.strip() for line in (root / "arch/packages.x86_64").read_text().splitlines() if line.strip() and not line.lstrip().startswith("#")]
+assert {"papirus-folders", "bibata-cursor-theme", "calamares-git"} <= set(iso_packages), "Missing required AUR packages in the live ISO"
+assert "calamares" not in iso_packages, "Use Arch AUR calamares-git, not a foreign binary"
+assert "xfce4" not in iso_packages and "xfce4-goodies" not in iso_packages, "Package groups cause interactive selection in CI"
 print("Calamares, online pacstrap, and AUR repository checks passed.")
 PY
 bash -n arch/airootfs/usr/local/bin/central-arch-pacstrap
