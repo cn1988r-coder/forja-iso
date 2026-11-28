@@ -1,4 +1,7 @@
 base
+linux-firmware
+xorg-server
+mesa
 linux-lts
 linux-lts-headers
 btrfs-progs
