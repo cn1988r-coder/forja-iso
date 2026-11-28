@@ -94,7 +94,10 @@ assert not (root / "arch/airootfs/etc/xdg/autostart/mate-panel-central.desktop")
 
 assert 'aur_packages=("${REPO_SRC}"/*.pkg.tar.zst)' in build_script, "Repository assembly must include split/debug package artifacts"
 assert 'pacman -Qp "$package_file" | awk \'{print $1}\'' in build_script, "AUR artifacts must be validated by package metadata"
-assert "required_packages=(libpamac-aur pamac-aur ferdium papirus-folders bibata-cursor-theme calamares)" in build_script
+required_block = re.search(r"required_packages=\(\s*(.*?)\s*\)", build_script, re.S)
+assert required_block is not None, "Build script must declare the required AUR package list"
+required_names = set(re.findall(r"[A-Za-z0-9@._+-]+", required_block.group(1)))
+assert required_names == {"libpamac-aur", "pamac-aur", "ferdium", "papirus-folders", "bibata-cursor-theme", "calamares"}, "Build script required AUR package list is incomplete or unexpected"
 assert "!= 6" not in build_script, "Do not assume every AUR build emits exactly one package"
 
 print("Package, MATE layout, Calamares configuration and AUR repository checks passed.")
