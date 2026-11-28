@@ -49,7 +49,7 @@ assert mkinitcpio.get("dontChroot") is False, "mkinitcpio must run inside the in
 manifest = root / "arch/airootfs/usr/share/central-arch/installed-packages.x86_64"
 packages = [line.strip() for line in manifest.read_text().splitlines() if line.strip() and not line.lstrip().startswith("#")]
 assert {"base", "linux-lts", "linux-firmware", "mkinitcpio", "btrfs-progs", "grub", "efibootmgr"} <= set(packages)
-assert "calamares" not in packages and "calamares" not in packages, "Calamares is a live-ISO-only package"
+assert "calamares" not in packages and "calamares-git" not in packages, "Calamares is a live-ISO-only package"
 assert {"libpamac-aur", "pamac-aur", "ferdium"}.isdisjoint(packages), "Pamac and Ferdium must be appended from the generated ISO repository"
 assert {"papirus-folders", "bibata-cursor-theme"} <= set(packages), "Installed system is missing Papirus folders or Bibata cursor"
 assert "xfce4" not in packages and "xfce4-goodies" not in packages, "Installed manifest must use explicit packages, not interactive groups"
