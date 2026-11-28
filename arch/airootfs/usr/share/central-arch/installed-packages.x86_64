@@ -18,6 +18,7 @@ caja
 caja-open-terminal
 caja-image-converter
 mate-panel
+mate-applets
 mate-session-manager
 mate-settings-daemon
 mate-control-center
