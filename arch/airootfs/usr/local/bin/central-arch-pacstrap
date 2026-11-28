@@ -3,6 +3,7 @@ set -Eeuo pipefail
 
 target_root="${1:?Calamares did not provide the target root mount point}"
 packages_file="/usr/share/central-arch/installed-packages.x86_64"
+clean_pacman_conf="/usr/share/central-arch/pacman.conf"
 
 if (( EUID != 0 )); then
   echo "central-arch-pacstrap must run as root" >&2
@@ -12,8 +13,8 @@ if [[ ! -d "$target_root" ]]; then
   echo "Target root does not exist: $target_root" >&2
   exit 1
 fi
-if [[ ! -r "$packages_file" ]]; then
-  echo "Installed package manifest is missing: $packages_file" >&2
+if [[ ! -r "$packages_file" || ! -r "$clean_pacman_conf" ]]; then
+  echo "Central Arch package manifest or clean pacman.conf is missing" >&2
   exit 1
 fi
 if ! command -v pacstrap >/dev/null 2>&1; then
@@ -30,6 +31,9 @@ fi
 echo "Installing Central Arch packages into $target_root"
 pacstrap -K -C /etc/pacman.conf "$target_root" "${packages[@]}"
 
+# Do not leave the live-ISO-only local AUR repository configured after install.
+install -D -m 0644 "$clean_pacman_conf" "$target_root/etc/pacman.conf"
+
 install -d "$target_root/etc/default"
 cat > "$target_root/etc/default/grub" <<'GRUB_EOF'
 GRUB_DEFAULT=0
@@ -39,4 +43,4 @@ GRUB_CMDLINE_LINUX_DEFAULT="quiet"
 GRUB_CMDLINE_LINUX="rootflags=subvol=@"
 GRUB_EOF
 
-echo "Central Arch base system installed."
+echo "Central Arch package installation completed."
