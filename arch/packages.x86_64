@@ -28,6 +28,7 @@ mate-system-monitor
 mate-utils
 mate-backgrounds
 mate-themes
+dconf
 firefox
 bluez
 bluez-utils
