@@ -17,7 +17,11 @@ cp -a "$OFFLINE_REPO/." "$PROFILE/airootfs/usr/share/central-arch/repo/"
 
 # mkarchiso must resolve AUR packages from the build workspace, while the
 # installed live ISO points to the identical repository under /usr/share.
-sed -i 's#Server = file:///usr/share/central-arch/repo/aur#Server = file:///repo/offline-repo/aur#' "$PROFILE/pacman.conf"
+cat >> "$PROFILE/pacman.conf" <<'EOF'
+[central-arch-aur]
+SigLevel = Optional TrustAll
+Server = file:///repo/offline-repo/aur
+EOF
 cat >> "$PROFILE/packages.x86_64" <<'EOF'
 libpamac-aur
 pamac-aur
