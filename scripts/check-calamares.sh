@@ -48,7 +48,7 @@ assert mkinitcpio.get("dontChroot") is False, "mkinitcpio must run inside the in
 
 manifest = root / "arch/airootfs/usr/share/central-arch/installed-packages.x86_64"
 packages = [line.strip() for line in manifest.read_text().splitlines() if line.strip() and not line.lstrip().startswith("#")]
-assert {"base", "linux-lts", "linux-firmware", "mkinitcpio", "btrfs-progs", "grub", "efibootmgr", "xorg-server", "mesa"} <= set(packages)
+assert {"base", "linux-lts", "linux-firmware", "mkinitcpio", "btrfs-progs", "grub", "efibootmgr", "xorg-server", "mesa", "mate-applets"} <= set(packages)
 assert "calamares" not in packages and "calamares-git" not in packages, "Calamares is a live-ISO-only package"
 assert {"libpamac-aur", "pamac-aur", "ferdium"}.isdisjoint(packages), "Pamac and Ferdium must be appended from the generated ISO repository"
 assert {"papirus-folders", "bibata-cursor-theme"} <= set(packages), "Installed system is missing Papirus folders or Bibata cursor"
@@ -78,7 +78,7 @@ iso_packages = [line.strip() for line in (root / "arch/packages.x86_64").read_te
 assert not ({"papirus-folders", "bibata-cursor-theme", "calamares"} & set(iso_packages)), "AUR packages are appended dynamically by build-iso.sh; do not duplicate them in packages.x86_64"
 assert "calamares" not in iso_packages, "Calamares is appended dynamically by build-iso.sh"
 assert "xfce4" not in iso_packages and "xfce4-goodies" not in iso_packages, "Package groups cause interactive selection in CI"
-assert {"linux-firmware", "xorg-server", "mesa"} <= set(iso_packages), "Live ISO is missing firmware or the graphical stack"
+assert {"linux-firmware", "xorg-server", "mesa", "mate-applets", "arch-install-scripts"} <= set(iso_packages), "Live ISO is missing firmware or the graphical stack"
 assert len(iso_packages) == len(set(iso_packages)), "ISO package list contains duplicates"
 print("Calamares, online pacstrap, and AUR repository checks passed.")
 PY
