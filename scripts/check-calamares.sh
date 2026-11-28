@@ -61,7 +61,7 @@ assert "Server = file:///usr/share/central-arch/repo" in live_pacman, "Live AUR 
 assert "[customrepo]" not in live_pacman, "Stale/mismatched AUR repository name remains"
 
 build_script = (root / "scripts/build-iso.sh").read_text()
-assert "repo-add /repo/central-arch-aur.db.tar.gz" in build_script, "Build must generate a database matching the live repository name"
+assert 'repo-add -n "${REPO_SRC}/central-arch-aur.db.tar.gz" "${aur_packages[@]}"' in build_script, "Build must generate a database matching the live repository name"
 assert "file:///repo" in build_script and "[central-arch-aur]" in build_script, "mkarchiso repository name/path mismatch"
 assert "/usr/share/central-arch/repo" in build_script, "AUR packages must be embedded for the live installer"
 assert "installed-packages.x86_64" in build_script and "pamac-aur" in build_script and "ferdium" in build_script, "AUR applications must be installed into the target system"
