@@ -1,4 +1,7 @@
 base
+archinstall
+arch-install-scripts
+dialog
 linux-firmware
 xorg-server
 mesa
@@ -48,5 +51,4 @@ papirus-icon-theme
 noto-fonts
 git
 sudo
-arch-install-scripts
 syslinux
