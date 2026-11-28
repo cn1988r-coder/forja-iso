@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+python3 - <<'PY'
+from pathlib import Path
+import yaml
+
+root = Path(".")
+settings_path = root / "calamares/settings.conf"
+settings = yaml.safe_load(settings_path.read_text(encoding="utf-8"))
+assert settings.get("modules-search") == ["local"], "Calamares must use the installed local modules"
+
+instances = settings.get("instances", [])
+instance_configs = {item["config"] for item in instances}
+assert {"pacstrap.conf", "mkinitcpio.conf"} <= instance_configs, "Missing shellprocess instance configs"
+
+sequence = settings.get("sequence", [])
+assert len(sequence) == 3, "Expected show, exec, show phases"
+shown = sequence[0].get("show", [])
+executed = sequence[1].get("exec", [])
+finished = sequence[2].get("show", [])
+assert {"welcome", "locale", "keyboard", "partition", "users", "summary"} <= set(shown)
+required = {
+    "partition", "mount", "shellprocess@pacstrap", "machineid", "locale",
+    "keyboard", "localecfg", "fstab", "users", "networkcfg",
+    "displaymanager", "hwclock", "services-systemd",
+    "shellprocess@mkinitcpio", "bootloader", "umount"
+}
+assert required <= set(executed), f"Missing installer steps: {sorted(required - set(executed))}"
+assert finished == ["finished"], "Missing final page"
+assert not ({"unpack", "packages", "services", "initramfs"} & set(executed)), "Found invalid/unused legacy module names"
+
+modules_dir = root / "calamares/modules"
+for path in modules_dir.glob("*.conf"):
+    yaml.safe_load(path.read_text(encoding="utf-8"))
+
+partition = yaml.safe_load((modules_dir / "partition.conf").read_text())
+assert partition.get("defaultFileSystemType") == "btrfs", "Btrfs must be the default filesystem"
+mount = yaml.safe_load((modules_dir / "mount.conf").read_text())
+subvolumes = {entry["subvolume"] for entry in mount.get("btrfsSubvolumes", [])}
+assert {"/@", "/@home", "/@cache", "/@log"} <= subvolumes, "Required Btrfs subvolumes are missing"
+
+pacstrap = yaml.safe_load((modules_dir / "pacstrap.conf").read_text())
+assert pacstrap.get("dontChroot") is True, "pacstrap must run from the live environment"
+mkinitcpio = yaml.safe_load((modules_dir / "mkinitcpio.conf").read_text())
+assert mkinitcpio.get("dontChroot") is False, "mkinitcpio must run inside the installed target"
+
+manifest = root / "arch/airootfs/usr/share/central-arch/installed-packages.x86_64"
+packages = [line.strip() for line in manifest.read_text().splitlines() if line.strip() and not line.lstrip().startswith("#")]
+assert {"base", "linux-lts", "linux-firmware", "mkinitcpio", "btrfs-progs", "grub", "efibootmgr"} <= set(packages)
+assert "calamares" not in packages, "Calamares is a live-ISO-only package"
+print("Calamares configuration checks passed.")
+PY
+bash -n arch/airootfs/usr/local/bin/central-arch-pacstrap
+bash -n arch/airootfs/root/customize_airootfs.sh

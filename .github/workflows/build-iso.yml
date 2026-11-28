@@ -12,7 +12,7 @@ permissions:
   contents: read
 jobs:
   build:
-    # Pinned to the stable, simpler Ubuntu 24.04 host instead of ubuntu-latest.
+    # Keep the stable Ubuntu 24.04 host and official Arch container unchanged.
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     steps:
@@ -34,7 +34,8 @@ jobs:
             bash -lc '
               set -euo pipefail
               pacman -Syu --noconfirm
-              pacman -S --noconfirm archiso git base-devel sudo squashfs-tools xorriso dosfstools mtools
+              pacman -S --noconfirm archiso git base-devel sudo squashfs-tools xorriso dosfstools mtools python-yaml
+              bash scripts/check-calamares.sh
               bash scripts/build-aur-packages.sh
               bash scripts/build-iso.sh
               ISO=$(find out -maxdepth 1 -type f -name "*.iso" -print -quit)
