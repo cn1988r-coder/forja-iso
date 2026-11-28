@@ -71,7 +71,7 @@ assert 'pacstrap -K -C /etc/pacman.conf "$target_root"' in pacstrap_script, "pac
 assert 'install -D -m 0644 "$clean_pacman_conf" "$target_root/etc/pacman.conf"' in pacstrap_script, "Installed system must receive the clean official-repository configuration"
 
 aur_builder = (root / "scripts/build-aur-packages.sh").read_text()
-for package in ("libpamac-aur", "pamac-aur", "ferdium", "papirus-folders", "bibata-cursor-theme", "calamares"):
+for package in ("libpamac-aur", "pamac-aur", "ferdium", "papirus-folders", "python-clickgen", "bibata-cursor-theme", "calamares"):
     assert f"build_aur {package}" in aur_builder, f"AUR build is missing {package}"
 
 iso_packages = [line.strip() for line in (root / "arch/packages.x86_64").read_text().splitlines() if line.strip() and not line.lstrip().startswith("#")]
