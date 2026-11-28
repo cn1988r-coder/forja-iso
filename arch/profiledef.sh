@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-iso_name="central-arch"
-iso_label="CENTRAL_ARCH_$(date +%Y%m)"
+iso_name="arch-xfce"
+iso_label="ARCH_XFCE_$(date +%Y%m)"
 iso_publisher="Arch Linux"
-iso_application="Arch Linux Live ISO with preconfigured XFCE"
+iso_application="Arch Linux customized live ISO"
 iso_version="$(date +%Y.%m.%d)"
 install_dir="arch"
 buildmodes=('iso')
