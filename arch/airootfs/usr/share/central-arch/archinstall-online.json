@@ -52,7 +52,9 @@
     "libpamac-aur",
     "pamac-aur",
     "ferdium",
-    "linux-lts-headers"
+    "linux-lts-headers",
+    "xfce4-notifyd",
+    "xfce4-clipman-plugin"
   ],
   "services": [
     "NetworkManager",
