@@ -53,6 +53,7 @@ assert "calamares" not in packages and "calamares-git" not in packages, "Calamar
 assert {"libpamac-aur", "pamac-aur", "ferdium"}.isdisjoint(packages), "Pamac and Ferdium must be appended from the generated ISO repository"
 assert {"papirus-folders", "bibata-cursor-theme"} <= set(packages), "Installed system is missing Papirus folders or Bibata cursor"
 assert "xfce4" not in packages and "xfce4-goodies" not in packages, "Installed manifest must use explicit packages, not interactive groups"
+assert len(packages) == len(set(packages)), "Installed package manifest contains duplicates"
 
 live_pacman = (root / "arch/airootfs/etc/pacman.conf").read_text()
 assert "[central-arch-aur]" in live_pacman, "Live pacman config is missing the AUR repository section"
@@ -77,6 +78,8 @@ iso_packages = [line.strip() for line in (root / "arch/packages.x86_64").read_te
 assert not ({"papirus-folders", "bibata-cursor-theme", "calamares"} & set(iso_packages)), "AUR packages are appended dynamically by build-iso.sh; do not duplicate them in packages.x86_64"
 assert "calamares" not in iso_packages, "Calamares is appended dynamically by build-iso.sh"
 assert "xfce4" not in iso_packages and "xfce4-goodies" not in iso_packages, "Package groups cause interactive selection in CI"
+assert {"linux-firmware", "xorg-server", "mesa"} <= set(iso_packages), "Live ISO is missing firmware or the graphical stack"
+assert len(iso_packages) == len(set(iso_packages)), "ISO package list contains duplicates"
 print("Calamares, online pacstrap, and AUR repository checks passed.")
 PY
 bash -n arch/airootfs/usr/local/bin/central-arch-pacstrap
