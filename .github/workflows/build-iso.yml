@@ -11,23 +11,28 @@ permissions:
   contents: read
 jobs:
   build:
-    # Keep the existing official Arch container and Ubuntu runner unchanged.
     runs-on: ubuntu-24.04
-    container:
-      image: archlinux:latest
     timeout-minutes: 360
     steps:
       - uses: actions/checkout@v4
-      - name: Prepare build environment
+      - name: Prepare output directory
+        run: mkdir -p out
+      - name: Build AUR packages and ISO inside official Arch container
         run: |
-          pacman -Syu --noconfirm
-          pacman -S --noconfirm archiso git base-devel sudo squashfs-tools xorriso dosfstools mtools
-      - name: Check installer configuration
-        run: bash scripts/check-installer.sh
-      - name: Build AUR packages and offline package mirror
-        run: bash scripts/build-aur-packages.sh
-      - name: Build ISO
-        run: bash scripts/build-iso.sh
+          docker pull archlinux:latest
+          docker run --rm --privileged --network host \
+            --security-opt seccomp=unconfined \
+            -v "$GITHUB_WORKSPACE:/repo" \
+            -w /repo \
+            archlinux:latest \
+            bash -lc '
+              set -Eeuo pipefail
+              pacman -Syu --noconfirm
+              pacman -S --noconfirm archiso git base-devel sudo squashfs-tools xorriso dosfstools mtools python
+              bash scripts/check-installer.sh
+              bash scripts/build-aur-packages.sh
+              bash scripts/build-iso.sh
+            '
       - name: Upload ISO and checksum
         uses: actions/upload-artifact@v4
         with:
