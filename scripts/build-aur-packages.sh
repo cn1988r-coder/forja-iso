@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-set -euo pipefail
-mkdir -p /tmp/aurbuild /repo
+set -Eeuo pipefail
+mkdir -p /tmp/aurbuild /repo /repo/offline-cache
 if ! id aurbuilder >/dev/null 2>&1; then useradd -m aurbuilder; fi
 printf 'aurbuilder ALL=(ALL) NOPASSWD: ALL\n' >/etc/sudoers.d/aurbuilder
 chmod 440 /etc/sudoers.d/aurbuilder
@@ -8,7 +8,7 @@ chown -R aurbuilder:aurbuilder /tmp/aurbuild /repo
 
 build_aur() {
   local pkg="$1"
-  su - aurbuilder -c "cd /tmp/aurbuild && git clone --depth 1 https://aur.archlinux.org/${pkg}.git ${pkg} && cd ${pkg}"
+  su - aurbuilder -c "cd /tmp/aurbuild && git clone --depth 1 https://aur.archlinux.org/${pkg}.git ${pkg}"
   local build_dir="/tmp/aurbuild/${pkg}"
   mapfile -t pgp_keys < <(sed -n '/validpgpkeys/,/)/p' "$build_dir/PKGBUILD" | grep -Eo '[A-Fa-f0-9]{40}' | sort -u || true)
   if (( ${#pgp_keys[@]} )); then
@@ -24,12 +24,11 @@ build_aur pamac-aur
 build_aur ferdium
 build_aur bibata-cursor-theme
 
-# Create the local AUR repository used by both online and offline installs.
+# Publish the AUR packages in a local repository.
 install -d /repo/offline-repo/aur
 cp /repo/libpamac-aur-*.pkg.tar.zst /repo/pamac-aur-*.pkg.tar.zst /repo/ferdium-*.pkg.tar.zst /repo/bibata-cursor-theme-*.pkg.tar.zst /repo/offline-repo/aur/
 repo-add /repo/offline-repo/aur/central-arch-aur.db.tar.gz /repo/offline-repo/aur/*.pkg.tar.zst
 
-# Resolve and download the complete target package set, including dependencies.
 cat >/repo/build-pacman.conf <<'EOF'
 [options]
 Architecture = auto
@@ -43,11 +42,26 @@ Include = /etc/pacman.d/mirrorlist
 SigLevel = Optional TrustAll
 Server = file:///repo/offline-repo/aur
 EOF
-mapfile -t target_packages < <(grep -Ev '^[[:space:]]*(#|$)' /repo/arch/airootfs/usr/share/central-arch/installed-packages.x86_64)
-pacman -Syw --noconfirm --cachedir /repo/offline-cache --config /repo/build-pacman.conf "${target_packages[@]}"
 
-# Build a file:// mirror with the official core/extra sync databases and every
-# package archive in the repository that owns it. No network is needed later.
+# Expand package groups (notably base) before downloading the complete closure.
+mapfile -t requested_packages < <(grep -Ev '^[[:space:]]*(#|$)' /repo/arch/airootfs/usr/share/central-arch/installed-packages.x86_64)
+resolved_packages=()
+for package in "${requested_packages[@]}"; do
+  if pacman --config /repo/build-pacman.conf -Si "$package" >/dev/null 2>&1; then
+    resolved_packages+=("$package")
+  else
+    mapfile -t group_members < <(pacman --config /repo/build-pacman.conf -Sgq "$package" 2>/dev/null || true)
+    if (( ${#group_members[@]} == 0 )); then
+      echo "Package or group not found in official/AUR repositories: $package" >&2
+      exit 1
+    fi
+    resolved_packages+=("${group_members[@]}")
+  fi
+done
+mapfile -t resolved_packages < <(printf '%s\n' "${resolved_packages[@]}" | sort -u)
+pacman -Syw --noconfirm --cachedir /repo/offline-cache --config /repo/build-pacman.conf "${resolved_packages[@]}"
+
+# Stage the exact official sync databases and every downloaded package archive.
 for repository in core extra; do
   install -d "/repo/offline-repo/${repository}/os/x86_64"
   cp "/var/lib/pacman/sync/${repository}.db" "/repo/offline-repo/${repository}/os/x86_64/"
@@ -58,7 +72,7 @@ shopt -s nullglob
 for package_file in /repo/offline-cache/*.pkg.tar.*; do
   [[ "$package_file" == *.sig ]] && continue
   package_name="$(pacman -Qp "$package_file" | awk '{print $1}')"
-  package_repo="$(pacman -Si "$package_name" | awk -F ' : ' '/^Repository/{print $2; exit}')"
+  package_repo="$(pacman --config /repo/build-pacman.conf -Si "$package_name" | awk -F ' : ' '/^Repository/{print $2; exit}')"
   case "$package_repo" in
     core|extra) destination="/repo/offline-repo/${package_repo}/os/x86_64" ;;
     central-arch-aur) destination="/repo/offline-repo/aur" ;;
@@ -68,8 +82,12 @@ for package_file in /repo/offline-cache/*.pkg.tar.*; do
   [[ ! -f "${package_file}.sig" ]] || cp "${package_file}.sig" "$destination/"
 done
 
-# Ensure every requested package is represented by an archive in the offline mirror.
-for package in "${target_packages[@]}"; do
-  pacman -Si "$package" >/dev/null
+# Fail the build if any requested package archive is absent from the staged repo.
+for package in "${resolved_packages[@]}"; do
+  pacman --config /repo/build-pacman.conf -Si "$package" >/dev/null
 done
-echo "AUR packages built and complete offline package mirror staged."
+for repository in core extra; do
+  test -s "/repo/offline-repo/${repository}/os/x86_64/${repository}.db"
+done
+test -s /repo/offline-repo/aur/central-arch-aur.db
+echo "AUR builds and offline package mirror staging completed."
