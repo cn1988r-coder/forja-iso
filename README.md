@@ -1,8 +1,12 @@
-# Central Arch
+# Arch Linux XFCE ISO
 
-Arch Linux x86_64 ISO profile using official Archiso. No Manjaro repositories or packages.
+Customized Arch Linux x86_64 live ISO built with official Archiso.
+
+## Installer
+- Official Archinstall text interface.
+- Online mode uses official Arch Linux mirrors.
+- Offline mode uses the complete package mirror embedded in the ISO.
+- XFCE, LightDM, Firefox, Pamac, Ferdium, Btrfs tools and the selected desktop packages are preselected.
 
 ## Build
-GitHub Actions: **Build ISO** (`build-iso.yml`). The ISO build runs on GitHub-hosted Ubuntu runners using an Arch Linux container and official Archiso packages. AUR packages (Pamac and Ferdium) are built separately.
-
-This repository currently contains the initial build framework. The Calamares installation path must pass integration tests before the ISO is considered installable/release-ready.
+The GitHub Actions workflow builds the AUR packages, resolves and stages the complete target package dependency set, then embeds the local package mirror into the ISO. The ISO is not release-ready until both online and offline installations have been tested end-to-end.

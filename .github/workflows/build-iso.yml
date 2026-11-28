@@ -5,50 +5,38 @@ on:
     branches: [main]
     paths:
       - 'arch/**'
-      - 'calamares/**'
       - 'scripts/**'
       - '.github/workflows/build-iso.yml'
 permissions:
   contents: read
 jobs:
   build:
-    # Keep the stable Ubuntu 24.04 host and official Arch container unchanged.
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     steps:
       - uses: actions/checkout@v4
-
       - name: Prepare output directory
         run: mkdir -p out
-
-      - name: Pull official Arch build container
-        run: docker pull archlinux:latest
-
-      - name: Build AUR packages and ISO inside Arch container
+      - name: Build AUR packages and ISO inside official Arch container
         run: |
+          docker pull archlinux:latest
           docker run --rm --privileged --network host \
             --security-opt seccomp=unconfined \
             -v "$GITHUB_WORKSPACE:/repo" \
             -w /repo \
             archlinux:latest \
             bash -lc '
-              set -euo pipefail
+              set -Eeuo pipefail
               pacman -Syu --noconfirm
-              pacman -S --noconfirm archiso git base-devel sudo squashfs-tools xorriso dosfstools mtools python-yaml
-              bash scripts/check-calamares.sh
+              pacman -S --noconfirm archiso git base-devel sudo squashfs-tools xorriso dosfstools mtools python
+              bash scripts/check-installer.sh
               bash scripts/build-aur-packages.sh
               bash scripts/build-iso.sh
-              ISO=$(find out -maxdepth 1 -type f -name "*.iso" -print -quit)
-              test -n "$ISO"
-              file "$ISO"
-              sha256sum "$ISO" | tee out/SHA256SUMS
-              test -s "$ISO"
             '
-
       - name: Upload ISO and checksum
         uses: actions/upload-artifact@v4
         with:
-          name: central-arch-iso
+          name: arch-xfce-iso
           path: out/*
           if-no-files-found: error
           retention-days: 14

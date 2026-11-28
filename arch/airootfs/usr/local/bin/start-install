@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+if (( EUID != 0 )); then
+  exec sudo /usr/local/bin/start-install
+fi
+
+repo_source="/usr/share/central-arch/repo"
+repo_mount="/run/archinstall-repo"
+if ! mountpoint -q "$repo_mount"; then
+  install -d "$repo_mount"
+  mount --bind "$repo_source" "$repo_mount"
+  mount -o remount,bind,ro "$repo_mount"
+fi
+
+clear
+cat <<'BANNER'
+========================================
+          ARCH LINUX INSTALLER
+========================================
+1) Install online (official Arch mirrors)
+2) Install offline (packages included in this ISO)
+0) Exit
+BANNER
+read -r -p "Choose installation mode [1/2/0]: " mode
+
+case "$mode" in
+  1)
+    echo "Starting official Archinstall in online mode..."
+    exec archinstall --config /usr/share/central-arch/archinstall-online.json
+    ;;
+  2)
+    for database in core/os/x86_64/core.db extra/os/x86_64/extra.db aur/central-arch-aur.db; do
+      if [[ ! -s "$repo_mount/$database" ]]; then
+        echo "Offline repository is incomplete: $database" >&2
+        read -r -p "Press Enter to return..." _
+        exit 1
+      fi
+    done
+    cat > /etc/pacman.d/mirrorlist <<'EOF'
+Server = file:///run/archinstall-repo/$repo/os/$arch
+EOF
+    echo "Starting official Archinstall with the local ISO package mirror..."
+    exec archinstall --offline --config /usr/share/central-arch/archinstall-offline.json
+    ;;
+  0) exit 0 ;;
+  *) echo "Invalid option."; exit 2 ;;
+esac

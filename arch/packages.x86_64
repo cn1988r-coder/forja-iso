@@ -1,4 +1,7 @@
 base
+archinstall
+arch-install-scripts
+dialog
 linux-firmware
 xorg-server
 mesa
@@ -33,6 +36,8 @@ xfce4-battery-plugin
 xfce4-docklike-plugin
 xfce4-whiskermenu-plugin
 xfce4-pulseaudio-plugin
+xfce4-notifyd
+xfce4-clipman-plugin
 lightdm
 lightdm-gtk-greeter
 bash
@@ -48,5 +53,4 @@ papirus-icon-theme
 noto-fonts
 git
 sudo
-arch-install-scripts
 syslinux
