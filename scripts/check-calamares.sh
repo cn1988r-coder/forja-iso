@@ -35,6 +35,7 @@ for path in modules_dir.glob("*.conf"):
 
 partition = yaml.safe_load((modules_dir / "partition.conf").read_text())
 assert partition.get("defaultFileSystemType") == "btrfs", "Btrfs must be the default filesystem"
+assert partition.get("availableFileSystemTypes") == ["btrfs"], "Only Btrfs is supported by the configured root subvolume boot options"
 mount = yaml.safe_load((modules_dir / "mount.conf").read_text())
 subvolumes = {entry["subvolume"] for entry in mount.get("btrfsSubvolumes", [])}
 assert {"/@", "/@home", "/@cache", "/@log"} <= subvolumes, "Required Btrfs subvolumes are missing"
@@ -48,7 +49,12 @@ manifest = root / "arch/airootfs/usr/share/central-arch/installed-packages.x86_6
 packages = [line.strip() for line in manifest.read_text().splitlines() if line.strip() and not line.lstrip().startswith("#")]
 assert {"base", "linux-lts", "linux-firmware", "mkinitcpio", "btrfs-progs", "grub", "efibootmgr"} <= set(packages)
 assert "calamares" not in packages, "Calamares is a live-ISO-only package"
+assert (root / "arch/airootfs/etc/pacman.conf").exists(), "Live ISO needs its embedded AUR repository configuration"
+assert "file:///usr/share/central-arch/repo" in (root / "arch/airootfs/etc/pacman.conf").read_text(), "Live AUR repository path is incorrect"
+build_script = (root / "scripts/build-iso.sh").read_text()
+assert "installed-packages.x86_64" in build_script and "pamac-aur" in build_script and "ferdium" in build_script, "AUR applications must be installed into the target system"
 print("Calamares configuration checks passed.")
 PY
 bash -n arch/airootfs/usr/local/bin/central-arch-pacstrap
 bash -n arch/airootfs/root/customize_airootfs.sh
+bash -n scripts/build-iso.sh
