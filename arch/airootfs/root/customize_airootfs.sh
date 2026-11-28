@@ -27,12 +27,13 @@ theme='Materia-dark'
 button-layout='close,minimize,maximize:'
 compositing-manager=false
 
-[org/mate/panel/toplevels/top]
-orientation='top'
-size=40
-expand=true
-auto-hide=false
-enable-arrows=true
+[org/mate/panel/general]
+default-layout='central-modern'
+
+[org/mate/panel/objects/clock/prefs]
+format='custom'
+custom-format='%H:%M  %d/%m/%Y'
+show-date=true
 
 [org/mate/caja/preferences]
 show-hidden-files=false
@@ -45,7 +46,10 @@ cursor-theme='Bibata-Modern-Ice'
 font-name='Noto Sans 10'
 EOF
 
-# Keep GTK settings consistent for applications that read gtk-3.0 directly.
+install -d /usr/share/mate-panel/layouts
+# The Archiso overlay ships this layout before the MATE session starts.
+test -s /usr/share/mate-panel/layouts/central-modern.layout
+
 install -d /etc/skel/.config/gtk-3.0
 cat > /etc/skel/.config/gtk-3.0/settings.ini <<'EOF'
 [Settings]
@@ -55,20 +59,6 @@ gtk-cursor-theme-name=Bibata-Modern-Ice
 gtk-cursor-theme-size=24
 gtk-font-name=Noto Sans 10
 gtk-application-prefer-dark-theme=1
-EOF
-
-# Caja uses the traditional spatial/file-manager workflow with modern theme assets.
-install -d /etc/skel/.config
-cat > /etc/skel/.config/mate-modern-defaults <<'EOF'
-Desktop: MATE
-Window manager: Marco
-File manager: Caja
-GTK theme: Materia-dark
-Icons: Papirus-Dark
-Cursor: Bibata-Modern-Ice (24)
-Font: Noto Sans 10
-Panel: top, full width, 40 px
-Clock date format: DD/MM/YYYY
 EOF
 
 dconf update
