@@ -85,6 +85,10 @@ done
 # Fail the build if any requested package archive is absent from the staged repo.
 for package in "${resolved_packages[@]}"; do
   pacman --config /repo/build-pacman.conf -Si "$package" >/dev/null
+  if ! find /repo/offline-repo -type f -name "${package}-*.pkg.tar.*" -print -quit | grep -q .; then
+    echo "Offline ISO is missing the package archive for: $package" >&2
+    exit 1
+  fi
 done
 for repository in core extra; do
   test -s "/repo/offline-repo/${repository}/os/x86_64/${repository}.db"
