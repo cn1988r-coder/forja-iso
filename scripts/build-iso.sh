@@ -15,25 +15,33 @@ install -D -m 0644 calamares/settings.conf "$PROFILE/airootfs/etc/calamares/sett
 install -d "$PROFILE/airootfs/etc/calamares/modules"
 cp -a calamares/modules/. "$PROFILE/airootfs/etc/calamares/modules/"
 
-# Build AUR packages separately, then embed their repository in the live ISO.
-if compgen -G '/repo/*.pkg.tar.zst' >/dev/null; then
-  repo-add /repo/customrepo.db.tar.gz /repo/*.pkg.tar.zst
-  install -d "$PROFILE/airootfs/usr/share/central-arch/repo"
-  cp -a /repo/*.pkg.tar.zst /repo/customrepo.db* "$PROFILE/airootfs/usr/share/central-arch/repo/"
-  sed -i '/\[core\]/i [customrepo]\nSigLevel = Optional TrustAll\nServer = file:///repo\n' "$PROFILE/pacman.conf"
-  cat >> "$PROFILE/packages.x86_64" <<'EOF'
-libpamac-aur
-pamac-aur
-ferdium
-EOF
-  cat >> "$PROFILE/airootfs/usr/share/central-arch/installed-packages.x86_64" <<'EOF'
-libpamac-aur
-pamac-aur
-ferdium
-EOF
-else
-  echo "AUR package repository is missing; refusing to build an incomplete Central Arch ISO." >&2
+# Build AUR packages separately and publish them in one identically named
+# repository for both mkarchiso (file:///repo) and the live installer.
+shopt -s nullglob
+aur_packages=(/repo/libpamac-aur-*.pkg.tar.zst /repo/pamac-aur-*.pkg.tar.zst /repo/ferdium-*.pkg.tar.zst)
+if (( ${#aur_packages[@]} != 3 )); then
+  printf 'Expected exactly one libpamac-aur, pamac-aur and ferdium package; found %s.\n' "${#aur_packages[@]}" >&2
+  printf 'AUR artifacts: %s\n' "${aur_packages[*]:-none}" >&2
   exit 1
 fi
+
+repo-add /repo/central-arch-aur.db.tar.gz "${aur_packages[@]}"
+install -d "$PROFILE/airootfs/usr/share/central-arch/repo"
+install -m 0644 "${aur_packages[@]}" /repo/central-arch-aur.db* "$PROFILE/airootfs/usr/share/central-arch/repo/"
+
+# mkarchiso resolves the same repository from the build workspace.
+sed -i '/\[core\]/i [central-arch-aur]\nSigLevel = Optional TrustAll\nServer = file:///repo\n' "$PROFILE/pacman.conf"
+
+# Include the AUR applications in both the live ISO and installed-system manifests.
+cat >> "$PROFILE/packages.x86_64" <<'EOF'
+libpamac-aur
+pamac-aur
+ferdium
+EOF
+cat >> "$PROFILE/airootfs/usr/share/central-arch/installed-packages.x86_64" <<'EOF'
+libpamac-aur
+pamac-aur
+ferdium
+EOF
 
 mkarchiso -v -w work/build -o out "$PROFILE"

@@ -2,6 +2,7 @@
 set -Eeuo pipefail
 python3 - <<'PY'
 from pathlib import Path
+import re
 import yaml
 
 root = Path(".")
@@ -49,12 +50,29 @@ manifest = root / "arch/airootfs/usr/share/central-arch/installed-packages.x86_6
 packages = [line.strip() for line in manifest.read_text().splitlines() if line.strip() and not line.lstrip().startswith("#")]
 assert {"base", "linux-lts", "linux-firmware", "mkinitcpio", "btrfs-progs", "grub", "efibootmgr"} <= set(packages)
 assert "calamares" not in packages, "Calamares is a live-ISO-only package"
-assert (root / "arch/airootfs/etc/pacman.conf").exists(), "Live ISO needs its embedded AUR repository configuration"
-assert "file:///usr/share/central-arch/repo" in (root / "arch/airootfs/etc/pacman.conf").read_text(), "Live AUR repository path is incorrect"
+assert {"libpamac-aur", "pamac-aur", "ferdium"}.isdisjoint(packages), "AUR packages must be appended from the generated ISO repository"
+
+live_pacman = (root / "arch/airootfs/etc/pacman.conf").read_text()
+assert "[central-arch-aur]" in live_pacman, "Live pacman config is missing the AUR repository section"
+assert "Server = file:///usr/share/central-arch/repo" in live_pacman, "Live AUR repository path is incorrect"
+assert "[customrepo]" not in live_pacman, "Stale/mismatched AUR repository name remains"
+
 build_script = (root / "scripts/build-iso.sh").read_text()
+assert "repo-add /repo/central-arch-aur.db.tar.gz" in build_script, "Build must generate a database matching the live repository name"
+assert "file:///repo" in build_script and "[central-arch-aur]" in build_script, "mkarchiso repository name/path mismatch"
+assert "/usr/share/central-arch/repo" in build_script, "AUR packages must be embedded for the live installer"
 assert "installed-packages.x86_64" in build_script and "pamac-aur" in build_script and "ferdium" in build_script, "AUR applications must be installed into the target system"
-print("Calamares configuration checks passed.")
+
+pacstrap_script = (root / "arch/airootfs/usr/local/bin/central-arch-pacstrap").read_text()
+assert 'pacstrap -K -C /etc/pacman.conf "$target_root"' in pacstrap_script, "pacstrap must use the live ISO repository configuration"
+assert 'install -D -m 0644 "$clean_pacman_conf" "$target_root/etc/pacman.conf"' in pacstrap_script, "Installed system must receive the clean official-repository configuration"
+
+aur_builder = (root / "scripts/build-aur-packages.sh").read_text()
+for package in ("libpamac-aur", "pamac-aur", "ferdium"):
+    assert f"build_aur {package}" in aur_builder, f"AUR build is missing {package}"
+print("Calamares, online pacstrap, and AUR repository checks passed.")
 PY
 bash -n arch/airootfs/usr/local/bin/central-arch-pacstrap
 bash -n arch/airootfs/root/customize_airootfs.sh
+bash -n scripts/build-aur-packages.sh
 bash -n scripts/build-iso.sh
