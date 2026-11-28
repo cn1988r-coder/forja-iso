@@ -1,7 +1,4 @@
 base
-xorg-server
-mesa
-bash
 linux-lts
 linux-lts-headers
 linux-firmware
@@ -49,6 +46,8 @@ pipewire-pulse
 wireplumber
 materia-gtk-theme
 papirus-icon-theme
-papirus-folders
 bibata-cursor-theme
 noto-fonts
+libpamac-aur
+pamac-aur
+ferdium
