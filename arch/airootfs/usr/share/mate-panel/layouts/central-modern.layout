@@ -1,4 +1,4 @@
-# Central Arch MATE panel layout: traditional menu and task list, centered clock, tray at right.
+# MATE panel layout: traditional menu and task list, centered clock, tray at right.
 [Toplevel top]
 orientation=top
 expand=true
@@ -16,7 +16,7 @@ locked=true
 object-type=applet
 applet-iid=WnckletFactory::WindowListApplet
 toplevel-id=top
-position=90
+position=120
 locked=true
 
 [Object clock]
@@ -24,7 +24,6 @@ object-type=applet
 applet-iid=ClockAppletFactory::ClockApplet
 toplevel-id=top
 position=512
-panel-right-stick=false
 locked=true
 
 [Object notification-area]
