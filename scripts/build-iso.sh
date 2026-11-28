@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 OUT_DIR="${ROOT_DIR}/out"
 WORK_DIR="${ROOT_DIR}/work"
 BUILD_DIR="${WORK_DIR}/build"
@@ -181,7 +181,7 @@ fi
 echo "%wheel ALL=(ALL:ALL) NOPASSWD: ALL" > /etc/sudoers.d/99-wheel-nopasswd
 chmod 0440 /etc/sudoers.d/99-wheel-nopasswd
 
-# Configura MATE padrao do liveuser mantendo compositor ativo (evita stutter em videos)
+# Configura MATE padrao do liveuser mantendo compositor ativo (evita stutter em video)
 # e desativando efeitos/animacoes pesadas
 mkdir -p /home/liveuser/.config/autostart
 cat > /home/liveuser/.config/autostart/mate-tune.desktop <<'DESKTOP'
