@@ -18,6 +18,11 @@ pacman -U --noconfirm /repo/libpamac-aur-*.pkg.tar.zst
 build_aur pamac-aur
 build_aur ferdium
 
+# The upstream Papirus release tags are signed by SmartFinn's key.
+# GitHub identifies this signing key as AB6D54C1C16D2507; import it into
+# the unprivileged builder keyring before makepkg verifies the signed tag.
+su - aurbuilder -c 'gpg --keyserver hkps://keyserver.ubuntu.com --recv-keys AB6D54C1C16D2507'
+
 # Required desktop assets and the Arch-native Calamares installer for the live ISO.
 build_aur papirus-folders
 build_aur bibata-cursor-theme
