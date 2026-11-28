@@ -12,6 +12,7 @@ network-manager-applet
 lightdm
 lightdm-gtk-greeter
 mate-panel
+mate-applets
 mate-session-manager
 mate-settings-daemon
 mate-control-center
