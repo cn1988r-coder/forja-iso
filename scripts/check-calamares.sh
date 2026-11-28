@@ -49,7 +49,7 @@ assert mkinitcpio.get("dontChroot") is False, "mkinitcpio must run inside the in
 manifest = root / "arch/airootfs/usr/share/central-arch/installed-packages.x86_64"
 packages = [line.strip() for line in manifest.read_text().splitlines() if line.strip() and not line.lstrip().startswith("#")]
 assert {"base", "linux-lts", "linux-firmware", "mkinitcpio", "btrfs-progs", "grub", "efibootmgr"} <= set(packages)
-assert "calamares" not in packages and "calamares-git" not in packages, "Calamares is a live-ISO-only package"
+assert "calamares" not in packages and "calamares" not in packages, "Calamares is a live-ISO-only package"
 assert {"libpamac-aur", "pamac-aur", "ferdium"}.isdisjoint(packages), "Pamac and Ferdium must be appended from the generated ISO repository"
 assert {"papirus-folders", "bibata-cursor-theme"} <= set(packages), "Installed system is missing Papirus folders or Bibata cursor"
 assert "xfce4" not in packages and "xfce4-goodies" not in packages, "Installed manifest must use explicit packages, not interactive groups"
@@ -70,12 +70,12 @@ assert 'pacstrap -K -C /etc/pacman.conf "$target_root"' in pacstrap_script, "pac
 assert 'install -D -m 0644 "$clean_pacman_conf" "$target_root/etc/pacman.conf"' in pacstrap_script, "Installed system must receive the clean official-repository configuration"
 
 aur_builder = (root / "scripts/build-aur-packages.sh").read_text()
-for package in ("libpamac-aur", "pamac-aur", "ferdium", "papirus-folders", "bibata-cursor-theme", "calamares-git"):
+for package in ("libpamac-aur", "pamac-aur", "ferdium", "papirus-folders", "bibata-cursor-theme", "calamares"):
     assert f"build_aur {package}" in aur_builder, f"AUR build is missing {package}"
 
 iso_packages = [line.strip() for line in (root / "arch/packages.x86_64").read_text().splitlines() if line.strip() and not line.lstrip().startswith("#")]
-assert not ({"papirus-folders", "bibata-cursor-theme", "calamares-git"} & set(iso_packages)), "AUR packages are appended dynamically by build-iso.sh; do not duplicate them in packages.x86_64"
-assert "calamares" not in iso_packages, "Use Arch AUR calamares-git, not a foreign binary"
+assert not ({"papirus-folders", "bibata-cursor-theme", "calamares"} & set(iso_packages)), "AUR packages are appended dynamically by build-iso.sh; do not duplicate them in packages.x86_64"
+assert "calamares" not in iso_packages, "Calamares is appended dynamically by build-iso.sh"
 assert "xfce4" not in iso_packages and "xfce4-goodies" not in iso_packages, "Package groups cause interactive selection in CI"
 print("Calamares, online pacstrap, and AUR repository checks passed.")
 PY
