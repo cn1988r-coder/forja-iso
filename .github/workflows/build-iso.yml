@@ -38,7 +38,7 @@ jobs:
               bash scripts/check-calamares.sh
               bash scripts/build-aur-packages.sh
               bash scripts/build-iso.sh
-              ISO=$(find out -maxdepth 1 -type f -name "*.iso" -print -quit)
+              ISO=$(find scripts/out -maxdepth 1 -type f -name "*.iso" -print -quit)
               test -n "$ISO"
               file "$ISO"
               sha256sum "$ISO" | tee out/SHA256SUMS
@@ -49,6 +49,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: central-arch-iso
-          path: out/*
+          path: scripts/out/*
           if-no-files-found: error
           retention-days: 14
