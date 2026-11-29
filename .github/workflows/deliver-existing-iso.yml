@@ -6,9 +6,6 @@ on:
         description: "Existing GitHub Actions artifact ID"
         required: true
         default: "15291386476"
-  push:
-    paths:
-      - ".github/workflows/deliver-existing-iso.yml"
 permissions:
   actions: read
 jobs:
