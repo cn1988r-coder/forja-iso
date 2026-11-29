@@ -52,7 +52,7 @@ jobs:
           ISO=$(find transfer/extracted -type f -name '*.iso' -print -quit)
           test -n "$ISO"
           ACTUAL=$(sha256sum "$ISO" | awk '{print $1}')
-          EXPECTED="97c81621aedf9da150ef55ff6c26bee83652b5479c53af293ce61369a2ca0be9"
+          EXPECTED="e13db7885cc0702207901d76d8624b55c446834923546ea8163a25f76d903266"
           echo "SHA256 encontrado: $ACTUAL"
           test "$ACTUAL" = "$EXPECTED"
           echo "ISO=$ISO" >> "$GITHUB_ENV"
