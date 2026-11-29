@@ -1,0 +1,65 @@
+name: Deliver existing Arch ISO
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/deliver-iso.yml'
+permissions:
+  actions: read
+  contents: read
+jobs:
+  deliver:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - name: Download the already-built ISO artifact
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ARTIFACT_ID: "15291386476"
+        run: |
+          set -Eeuo pipefail
+          mkdir -p transfer
+          curl --fail --show-error --location --retry 3 --retry-all-errors \
+            --connect-timeout 60 --max-time 1800 \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/artifacts/${ARTIFACT_ID}/zip" \
+            --output transfer/artifact.zip
+          unzip -q transfer/artifact.zip -d transfer/extracted
+          ISO=$(find transfer/extracted -type f -name '*.iso' -print -quit)
+          test -n "$ISO"
+          ACTUAL=$(sha256sum "$ISO" | awk '{print $1}')
+          EXPECTED="97c81621aedf9da150ef55ff6c26bee83652b5479c53af293ce61369a2ca0be9"
+          test "$ACTUAL" = "$EXPECTED"
+          echo "ISO=$ISO" >> "$GITHUB_ENV"
+          echo "ISO_SHA256=$ACTUAL" >> "$GITHUB_ENV"
+          ls -lh "$ISO"
+      - name: Upload to temporary host with fallback
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          URL=""
+          for HOST in https://upload.treexhd.me https://bashupload.app; do
+            echo "Tentando servidor temporário: $HOST"
+            if RESULT=$(curl --fail --show-error --location --silent --show-error \
+              --retry 1 --retry-delay 10 --retry-all-errors \
+              --connect-timeout 60 --max-time 16200 --progress-bar \
+              -H 'X-Expiration-Seconds: 86400' \
+              -T "$ISO" "$HOST" 2> >(tee /dev/stderr) ); then
+              URL=$(printf '%s\n' "$RESULT" | grep -Eo 'https?://[^[:space:]]+' | tail -n 1 || true)
+              if [ -n "$URL" ]; then
+                break
+              fi
+            fi
+            echo "Este servidor não concluiu o envio; tentando o próximo."
+          done
+          test -n "$URL"
+          {
+            echo "## Download temporário da ISO (24 horas)"
+            echo
+            echo "$URL"
+            echo
+            echo "SHA256: $ISO_SHA256"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "PUBLIC_ISO_URL=$URL"
