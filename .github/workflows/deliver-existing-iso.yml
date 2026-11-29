@@ -36,8 +36,6 @@ jobs:
           echo "ISO_SHA256=$ACTUAL" >> "$GITHUB_ENV"
           ls -lh "$ISO"
       - name: Create public 24-hour download link
-        env:
-          ISO: ${{ env.ISO }}
         run: |
           set -Eeuo pipefail
           URL=$(curl --fail --show-error --location --silent \
