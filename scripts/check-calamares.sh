@@ -63,7 +63,7 @@ assert "[customrepo]" not in live_pacman, "Stale/mismatched AUR repository name 
 build_script = (root / "scripts/build-iso.sh").read_text()
 assert 'ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"' in build_script, "ISO builder must load the repository-root Arch profile and Calamares configuration"
 assert 'SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"' in build_script, "ISO outputs and work directory must remain under scripts/"
-generated_packages = re.search(r'cat >> "\$PROFILE/packages\\.x86_64" <<\'EOF\'\\n(.*?)\\nEOF', build_script, re.S)
+generated_packages = re.search(r'cat >> "\$PROFILE/packages\.x86_64" <<\'EOF\'\n(.*?)\nEOF', build_script, re.S)
 assert generated_packages is not None, "ISO builder must declare its additional live packages"
 generated_package_names = {line.strip() for line in generated_packages.group(1).splitlines() if line.strip() and not line.lstrip().startswith("#")}
 assert not ({"xorg-apps", "mate", "mate-extra", "brisk-menu"} & generated_package_names), "CI package installation must use explicit available package names, not interactive groups or unavailable packages"
