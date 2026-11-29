@@ -6,6 +6,12 @@ linux-lts
 linux-lts-headers
 mkinitcpio
 mkinitcpio-archiso
+mkinitcpio-nfs-utils
+nbd
+curl
+gnupg
+openssl
+pv
 btrfs-progs
 grub
 efibootmgr

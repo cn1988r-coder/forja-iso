@@ -85,6 +85,7 @@ assert not ({"papirus-folders", "bibata-cursor-theme", "calamares"} & set(iso_pa
 assert "calamares" not in iso_packages, "Calamares is appended dynamically by build-iso.sh"
 assert "xfce4" not in iso_packages and "xfce4-goodies" not in iso_packages, "Package groups cause interactive selection in CI"
 assert {"linux-firmware", "xorg-server", "mesa", "mate-applets", "arch-install-scripts"} <= set(iso_packages), "Live ISO is missing firmware or the graphical stack"
+assert {"mkinitcpio-nfs-utils", "nbd", "curl", "gnupg", "openssl", "pv"} <= set(iso_packages), "Archiso PXE hooks are missing their official runtime dependencies"
 assert len(iso_packages) == len(set(iso_packages)), "ISO package list contains duplicates"
 
 layout_path = root / "arch/airootfs/usr/share/mate-panel/layouts/central-modern.layout"
