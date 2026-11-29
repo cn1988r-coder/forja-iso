@@ -4,7 +4,7 @@ mkdir -p /tmp/aurbuild /repo
 if ! id aurbuilder >/dev/null 2>&1; then useradd -m aurbuilder; fi
 printf 'aurbuilder ALL=(ALL) NOPASSWD: ALL\n' >/etc/sudoers.d/aurbuilder
 chmod 440 /etc/sudoers.d/aurbuilder
-chown -R aurbuilder:aurbuilder /tmp/aurbuild /repo
+chown -R aurbuilder:aurbuilder /tmp/aurbuild
 
 build_aur() {
   local pkg="$1"
