@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-OUT_DIR="${ROOT_DIR}/out"
-WORK_DIR="${ROOT_DIR}/work"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
+OUT_DIR="${SCRIPT_DIR}/out"
+WORK_DIR="${SCRIPT_DIR}/work"
 BUILD_DIR="${WORK_DIR}/build"
 PROFILE="${WORK_DIR}/profile"
 REPO_SRC="/repo"
