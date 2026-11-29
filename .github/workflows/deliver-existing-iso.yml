@@ -6,6 +6,9 @@ on:
         description: "Existing GitHub Actions artifact ID"
         required: true
         default: "15291386476"
+  push:
+    paths:
+      - ".github/workflows/deliver-existing-iso.yml"
 permissions:
   actions: read
 jobs:
@@ -16,7 +19,7 @@ jobs:
       - name: Download existing ISO artifact
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          ARTIFACT_ID: ${{ inputs.artifact_id }}
+          ARTIFACT_ID: ${{ inputs.artifact_id || '15291386476' }}
         run: |
           set -Eeuo pipefail
           mkdir -p transfer
@@ -39,7 +42,7 @@ jobs:
         run: |
           set -Eeuo pipefail
           URL=$(curl --fail --show-error --location --silent \
-            --retry 2 --retry-delay 15 --retry-all-errors \
+            --retry 4 --retry-delay 20 --retry-all-errors \
             --connect-timeout 30 --max-time 18000 \
             -H 'X-Expiration-Seconds: 86400' \
             -T "$ISO" https://bashupload.app)
