@@ -51,4 +51,22 @@ jobs:
           name: central-arch-iso
           path: scripts/out/*
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 1
+
+      - name: Create public 24-hour download link
+        id: temporary_link
+        shell: bash
+        run: |
+          set -euo pipefail
+          ISO=$(find scripts/out -maxdepth 1 -type f -name '*.iso' -print -quit)
+          test -n "$ISO"
+          URL=$(curl --fail --show-error --silent \
+            -H 'X-Expiration-Seconds: 86400' \
+            -T "$ISO" https://bashupload.app)
+          test -n "$URL"
+          echo "download_url=$URL" >> "$GITHUB_OUTPUT"
+          {
+            echo '## Temporary ISO download'
+            echo
+            echo "**Link (expires in 24 hours):** $URL"
+          } >> "$GITHUB_STEP_SUMMARY"
