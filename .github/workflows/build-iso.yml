@@ -7,23 +7,18 @@ on:
       - 'arch/**'
       - 'calamares/**'
       - 'scripts/**'
-      - '.github/workflows/build-iso.yml'
 permissions:
   contents: read
 jobs:
   build:
-    # Keep the stable Ubuntu 24.04 host and official Arch container unchanged.
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     steps:
       - uses: actions/checkout@v4
-
       - name: Prepare output directory
         run: mkdir -p out
-
       - name: Pull official Arch build container
         run: docker pull archlinux:latest
-
       - name: Build AUR packages and ISO inside Arch container
         run: |
           docker run --rm --privileged --network host \
@@ -44,7 +39,6 @@ jobs:
               sha256sum "$ISO" | tee out/SHA256SUMS
               test -s "$ISO"
             '
-
       - name: Upload ISO and checksum
         uses: actions/upload-artifact@v4
         with:
@@ -52,21 +46,25 @@ jobs:
           path: scripts/out/*
           if-no-files-found: error
           retention-days: 1
-
       - name: Create public 24-hour download link
         id: temporary_link
         shell: bash
+        timeout-minutes: 360
         run: |
-          set -euo pipefail
+          set -Eeuo pipefail
           ISO=$(find scripts/out -maxdepth 1 -type f -name '*.iso' -print -quit)
           test -n "$ISO"
-          URL=$(curl --fail --show-error --silent \
+          echo "Enviando ISO para hospedagem temporária de 24 horas..."
+          URL=$(curl --fail --show-error --location \
+            --retry 5 --retry-delay 20 --retry-all-errors \
+            --connect-timeout 30 --max-time 21600 --progress-bar \
             -H 'X-Expiration-Seconds: 86400' \
             -T "$ISO" https://bashupload.app)
           test -n "$URL"
           echo "download_url=$URL" >> "$GITHUB_OUTPUT"
           {
-            echo '## Temporary ISO download'
+            echo '## Download da ISO'
             echo
-            echo "**Link (expires in 24 hours):** $URL"
+            echo "**Baixar agora (link válido por 24 horas):** $URL"
           } >> "$GITHUB_STEP_SUMMARY"
+          echo "Link público: $URL"
