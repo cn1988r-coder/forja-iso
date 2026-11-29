@@ -4,6 +4,8 @@ xorg-server
 mesa
 linux-lts
 linux-lts-headers
+mkinitcpio
+mkinitcpio-archiso
 btrfs-progs
 grub
 efibootmgr
