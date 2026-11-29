@@ -16,24 +16,44 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     steps:
-      - name: Download existing ISO artifact
+      - name: Download and extract existing ISO artifact
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ARTIFACT_ID: ${{ inputs.artifact_id || '15291386476' }}
         run: |
           set -Eeuo pipefail
-          mkdir -p transfer
+          mkdir -p transfer/extracted
+          df -h .
           curl --fail --show-error --location \
             --retry 3 --retry-delay 5 --connect-timeout 30 \
             -H "Authorization: Bearer $GH_TOKEN" \
             -H "Accept: application/vnd.github+json" \
             "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/artifacts/${ARTIFACT_ID}/zip" \
             --output transfer/artifact.zip
-          unzip -q transfer/artifact.zip -d transfer/extracted
+          ls -lh transfer/artifact.zip
+          python3 - <<'PY'
+          import zipfile, os
+          archive = "transfer/artifact.zip"
+          with zipfile.ZipFile(archive) as z:
+              entries = z.infolist()
+              print("Entradas no artefato:", [(x.filename, x.file_size) for x in entries])
+              iso = next((x for x in entries if x.filename.lower().endswith(".iso")), None)
+              if iso is None:
+                  raise SystemExit("Nenhum arquivo ISO encontrado no artefato")
+              destination = "transfer/extracted/" + os.path.basename(iso.filename)
+              with z.open(iso) as src, open(destination, "wb") as dst:
+                  while True:
+                      block = src.read(16 * 1024 * 1024)
+                      if not block:
+                          break
+                      dst.write(block)
+              print("ISO extraída:", destination, os.path.getsize(destination))
+          PY
           ISO=$(find transfer/extracted -type f -name '*.iso' -print -quit)
           test -n "$ISO"
           ACTUAL=$(sha256sum "$ISO" | awk '{print $1}')
           EXPECTED="97c81621aedf9da150ef55ff6c26bee83652b5479c53af293ce61369a2ca0be9"
+          echo "SHA256 encontrado: $ACTUAL"
           test "$ACTUAL" = "$EXPECTED"
           echo "ISO=$ISO" >> "$GITHUB_ENV"
           echo "ISO_SHA256=$ACTUAL" >> "$GITHUB_ENV"
