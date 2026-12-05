@@ -467,11 +467,6 @@ assert "Name=Shelly" not in loja_text, "Store launcher must not be named Shelly"
 assert "Exec=/usr/bin/shelly-ui" in loja_text, "Loja Venom must launch Shelly's GUI binary shelly-ui (not the shelly CLI)"
 assert "Icon=venom" in loja_text, "Loja Venom launcher must use the Venom icon"
 assert "pamac" not in loja_text.lower(), "Loja Venom launcher must not mention Pamac"
-shelly_override = root / "airootfs/usr/share/applications/com.shellyorg.shelly.desktop"
-assert shelly_override.exists(), "Shelly menu-entry override is missing"
-shelly_override_text = shelly_override.read_text(encoding="utf-8")
-assert "NoDisplay=true" in shelly_override_text, "Shelly's own menu entry must be hidden (NoDisplay=true)"
-assert "Exec=/usr/bin/shelly-ui" in shelly_override_text, "Shelly override must keep launching shelly-ui"
 assert "usr/share/applications/loja-venom.desktop" in pacstrap_script, "venom-pacstrap must copy the Loja Venom launcher into the installed system"
 assert "usr/share/applications/com.shellyorg.shelly.desktop" in pacstrap_script, "venom-pacstrap must copy the Shelly menu-entry override into the installed system"
 assert "usr/share/icons/hicolor/256x256/apps/venom.png" in pacstrap_script, "venom-pacstrap must copy the Venom icon into the installed system"
@@ -493,6 +488,17 @@ assert "loja-venom.desktop" in panel, "Whisker favorites must include Loja Venom
 assert "com.shellyorg.shelly.desktop" not in panel, "Whisker favorites must not include Shelly's own desktop file (the store is Loja Venom)"
 assert "ferdium.desktop" in panel, "Whisker favorites must include Ferdium (WhatsApp and other chats)"
 # Organized Whisker menu (not the jumbled defaults): fixed size, one clean
+# Shelly's own menu entry must be hidden — but NOT by a static file in
+# airootfs/usr/share/applications: mkarchiso copies airootfs into the live
+# root before pacstrap, so the shelly package then refuses to install
+# ("com.shellyorg.shelly.desktop exists in filesystem", run #107). The
+# hiding is applied in customize_airootfs.sh after the package is
+# installed, and venom-pacstrap copies the hidden file into the installed
+# system from the live root.
+shelly_override = root / "airootfs/usr/share/applications/com.shellyorg.shelly.desktop"
+assert not shelly_override.exists(), "Shelly menu-entry override must NOT ship as a static airootfs file (it breaks pacstrap; hide it in customize_airootfs.sh instead)"
+assert "com.shellyorg.shelly.desktop" in customize_text, "customize_airootfs.sh must hide Shelly's own menu entry"
+assert "NoDisplay=true" in customize_text, "Shelly's own menu entry must be hidden (NoDisplay=true) in customize_airootfs.sh"
 # line per favorite, no "Recently Used" page, search top / categories left /
 # commands bottom, categories sorted, no hover-switching.
 for prop, val in (("menu-width", "480"), ("menu-height", "560"), ("menu-opacity", "100"),
