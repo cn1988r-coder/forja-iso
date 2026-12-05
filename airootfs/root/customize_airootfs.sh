@@ -137,3 +137,20 @@ chown -R liveuser:liveuser /home/liveuser
 if [[ -x /usr/local/bin/venom-os-release ]]; then
   /usr/local/bin/venom-os-release
 fi
+
+# Hide Shelly's own menu entry (the store is "Loja Venom", not "Shelly").
+# This must NOT ship as a static file in airootfs/usr/share/applications:
+# mkarchiso copies airootfs into the live root BEFORE pacstrap installs
+# packages, so pacman refuses to install shelly ("com.shellyorg.shelly.desktop
+# exists in filesystem" — build run #107 failed on exactly this). Apply the
+# hiding here instead, after the package is installed: customize_airootfs.sh
+# runs inside the live root once pacstrap is done. venom-pacstrap then copies
+# this hidden file from the live root into the installed system.
+shelly_desktop=/usr/share/applications/com.shellyorg.shelly.desktop
+if [[ -f $shelly_desktop ]]; then
+  if grep -q '^NoDisplay=' "$shelly_desktop"; then
+    sed -i 's/^NoDisplay=.*/NoDisplay=true/' "$shelly_desktop"
+  else
+    printf '%s\n' 'NoDisplay=true' >> "$shelly_desktop"
+  fi
+fi
