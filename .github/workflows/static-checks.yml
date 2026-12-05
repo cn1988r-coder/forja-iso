@@ -1,4 +1,3 @@
----
 name: Static checks
 on:
   workflow_dispatch:
@@ -17,22 +16,24 @@ jobs:
       - name: Decode Venom branding logos
         run: |
           base64 -d calamares/branding/venom/venom-logo.png.b64 > calamares/branding/venom/venom-logo.png
-          base64 -d calamares/branding/venom/venom-icon.png.b64 > calamares/branding/venom/venom-icon.png
+          base64 -d calamares/branding/venom/venom-icon.png.b64 > calamares/branding/venom-icon.png
       - name: Install YAML validator
         run: sudo apt-get update && sudo apt-get install -y python3-yaml
       - name: Check profile, Calamares configuration and shell syntax
         run: |
           set -euo pipefail
-          test -f arch/profiledef.sh
-          test -f arch/packages.x86_64
-          test -f arch/airootfs/root/customize_airootfs.sh
+          test -f profiledef.sh
+          test -f packages.x86_64
+          test -f pacman.conf
+          test -f airootfs/root/customize_airootfs.sh
           test -f calamares/settings.conf
           test -f calamares/modules/partition.conf
           test -f calamares/modules/mount.conf
           test -f calamares/modules/pacstrap.conf
           test -f calamares/modules/mkinitcpio.conf
-          bash -n arch/profiledef.sh arch/airootfs/root/customize_airootfs.sh
+          test -f syslinux/archiso_sys-linux.cfg
+          test -f efiboot/loader/loader.conf
+          bash -n profiledef.sh airootfs/root/customize_airootfs.sh
           bash -n scripts/*.sh
           bash scripts/check-calamares.sh
           echo "Static checks passed."
----
