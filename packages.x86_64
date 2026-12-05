@@ -1,0 +1,154 @@
+# Venom OS live ISO package list (complete: no base profile is copied
+# underneath, unlike the old Arch profile which started from archiso's
+# releng). AUR packages (ferdium, papirus-folders, bibata-cursor-theme,
+# calamares, shelly, grub-btrfs-git, ckbcomp) are NOT listed here:
+# scripts/build-iso.sh appends them from the locally built /repo.
+# The live system runs the LTS kernel only — the regular `linux`
+# package must never appear here (see IgnorePkg in pacman.conf).
+
+# Base system
+base
+linux-firmware
+linux-firmware-marvell
+intel-ucode
+amd-ucode
+xorg-server
+mesa
+linux-lts
+linux-lts-headers
+mkinitcpio
+mkinitcpio-archiso
+mkinitcpio-nfs-utils
+nbd
+curl
+gnupg
+openssl
+pv
+btrfs-progs
+dosfstools
+e2fsprogs
+exfatprogs
+ntfs-3g
+cryptsetup
+device-mapper
+grub
+efibootmgr
+efitools
+memtest86+
+memtest86+-efi
+networkmanager
+network-manager-applet
+lightdm
+lightdm-gtk-greeter
+accountsservice
+
+# Hardware / firmware / diagnostics
+sof-firmware
+alsa-firmware
+usbutils
+smartmontools
+inxi
+
+# Terminal basics
+nano
+less
+wget
+rsync
+unzip
+git
+sudo
+arch-install-scripts
+syslinux
+
+# XFCE desktop (explicit packages only: never the xfce4 / xfce4-goodies
+# groups, which cause interactive selection in CI)
+xfce4-panel
+xfwm4
+xfdesktop
+xfce4-session
+xfce4-settings
+xfce4-appfinder
+thunar
+thunar-volman
+thunar-archive-plugin
+thunar-media-tags-plugin
+thunar-shares-plugin
+tumbler
+xfce4-terminal
+xfce4-notifyd
+xfce4-power-manager
+xfce4-screensaver
+mousepad
+ristretto
+xfce4-screenshooter
+xfce4-taskmanager
+xfce4-whiskermenu-plugin
+xfce4-docklike-plugin
+xfce4-clipman-plugin
+xfce4-pulseaudio-plugin
+xarchiver
+galculator
+pavucontrol
+evince
+gvfs
+gvfs-afc
+gvfs-gphoto2
+gvfs-mtp
+gvfs-smb
+xorg-xinit
+xorg-bdftopcf
+xorg-iceauth
+xorg-mkfontscale
+xorg-sessreg
+xorg-setxkbmap
+xorg-smproxy
+xorg-x11perf
+xorg-xauth
+xorg-xbacklight
+xorg-xcmsdb
+xorg-xcursorgen
+xorg-xdpyinfo
+xorg-xdriinfo
+xorg-xev
+xorg-xgamma
+xorg-xhost
+xorg-xinput
+xorg-xkbcomp
+xorg-xkbevd
+xorg-xkbprint
+xorg-xkbutils
+xorg-xkill
+xorg-xlsatoms
+xorg-xlsclients
+xorg-xmodmap
+xorg-xpr
+xorg-xrandr
+xorg-xrdb
+xorg-xrefresh
+xorg-xset
+xorg-xsetroot
+xorg-xvinfo
+xorg-xwd
+xorg-xwininfo
+xorg-xwud
+xdg-user-dirs
+btop
+
+# Apps (the only desktop apps Venom ships: Firefox, Shelly, Timeshift,
+# Ferdium — Ferdium comes from the AUR append, not from here)
+firefox
+flatpak
+bluez
+bluez-utils
+blueman
+pipewire
+pipewire-pulse
+pipewire-alsa
+wireplumber
+materia-gtk-theme
+papirus-icon-theme
+noto-fonts
+noto-fonts-emoji
+timeshift
+cronie
+fastfetch
