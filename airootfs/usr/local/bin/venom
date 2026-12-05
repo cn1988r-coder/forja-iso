@@ -1,1 +1,54 @@
-.
+#!/usr/bin/env bash
+# venom — the easy Venom repo command. Just type `venom` in the terminal.
+#
+# Checks the Venom repository for app updates, shows them, and asks if
+# you want to install (answer s for yes, n for no). It never updates the
+# system: system updates are a separate command (`pacman -Syu`,
+# Arch Linux only).
+set -Eeuo pipefail
+
+CONFIG="/etc/pacman-venom.conf"
+
+if [[ ! -r "$CONFIG" ]]; then
+  echo "venom: $CONFIG is missing" >&2
+  exit 1
+fi
+
+echo "Verificando atualizações do Venom..."
+sudo pacman --config "$CONFIG" -Sy
+
+mapfile -t upgradable < <(pacman --config "$CONFIG" -Qqu || true)
+updates=()
+for pkg in "${upgradable[@]}"; do
+  repo="$(pacman --config "$CONFIG" -Si "$pkg" 2>/dev/null | awk -F': *' '/^Repository/{print $2}')"
+  if [[ "$repo" == "venom" ]]; then
+    updates+=("$pkg")
+  fi
+done
+
+if (( ${#updates[@]} == 0 )); then
+  echo "Nenhuma atualização do Venom."
+  exit 0
+fi
+
+echo "Atualizações disponíveis no repositório Venom:"
+for pkg in "${updates[@]}"; do
+  installed="$(pacman -Q "$pkg" | awk '{print $2}')"
+  available="$(pacman --config "$CONFIG" -Si "$pkg" | awk -F': *' '/^Version/{print $2}')"
+  echo "  $pkg: $installed -> $available"
+done
+
+if [[ -t 0 ]]; then
+  read -r -p "Quer instalar? [s/n] " answer || answer=""
+  case "$answer" in
+    s|S|sim|SIM|Sim) ;;
+    *) echo "Tudo bem, nada foi instalado. Para instalar depois: venom-update"; exit 0 ;;
+  esac
+else
+  echo "Para instalar: venom-update"
+  exit 0
+fi
+
+echo "Instalando atualizações do Venom: ${updates[*]}"
+sudo pacman --config "$CONFIG" -S --noconfirm "${updates[@]}"
+echo "Apps do Venom atualizados."
