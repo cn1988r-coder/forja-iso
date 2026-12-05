@@ -1,0 +1,116 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+target_root="${1:?Calamares did not provide the target root mount point}"
+packages_file="/usr/share/venom/installed-packages.x86_64"
+clean_pacman_conf="/usr/share/venom/pacman.conf"
+
+if (( EUID != 0 )); then
+  echo "venom-pacstrap must run as root" >&2
+  exit 1
+fi
+if [[ ! -d "$target_root" ]]; then
+  echo "Target root does not exist: $target_root" >&2
+  exit 1
+fi
+if [[ ! -r "$packages_file" || ! -r "$clean_pacman_conf" ]]; then
+  echo "Venom OS package manifest or clean pacman.conf is missing" >&2
+  exit 1
+fi
+if ! command -v pacstrap >/dev/null 2>&1; then
+  echo "pacstrap is missing; install arch-install-scripts in the live ISO" >&2
+  exit 1
+fi
+
+mapfile -t packages < <(grep -Ev '^[[:space:]]*(#|$)' "$packages_file")
+if (( ${#packages[@]} == 0 )); then
+  echo "Installed package manifest is empty" >&2
+  exit 1
+fi
+
+# Lock: never install a bare Arch system. The manifest must be the full
+# Venom set — if a required package is missing, refuse instead of
+# installing pure Arch.
+for required in base linux-lts xfce4-panel firefox shelly lightdm grub timeshift; do
+  if ! grep -qx "$required" "$packages_file"; then
+    echo "Refusing to install: manifest is missing $required — this would install bare Arch, not Venom OS" >&2
+    exit 1
+  fi
+done
+
+echo "Installing Venom OS packages into $target_root"
+pacstrap -K -C /etc/pacman.conf "$target_root" "${packages[@]}"
+
+# Venom desktop for the installed system — step 1 of 2 (primary mechanism).
+# pacstrap installs packages only; it does NOT copy the live ISO's /etc/skel,
+# so without this the installed system would start with stock XFCE defaults.
+# The Calamares `users` step runs AFTER pacstrap in calamares/settings.conf
+# and creates the new user with useradd -m, which copies /etc/skel into the
+# new home — so the Venom panel, desktop-icons, Thunar and GTK config must
+# already be in the target's /etc/skel before `users` runs. Copy the whole
+# config directories (panel + docklike + desktop icons + Thunar actions +
+# GTK theme), which customize_airootfs.sh generated into the live /etc/skel
+# at ISO build time.
+for item in .config/xfce4 .config/Thunar .config/gtk-3.0 .config/gtk-4.0 .config/fastfetch; do
+  if [[ -d "/etc/skel/$item" ]]; then
+    install -d "$target_root/etc/skel/.config"
+    cp -a "/etc/skel/$item" "$target_root/etc/skel/$item"
+  else
+    # Lock: never install a stock-looking system. If the Venom desktop
+    # config is missing from the live ISO, refuse instead of installing
+    # a system without the Venom look.
+    echo "Refusing to install: live /etc/skel/$item is missing — the installed desktop would not be Venom" >&2
+    exit 1
+  fi
+done
+
+# Do not leave the live-ISO-only local AUR repository configured after install.
+install -D -m 0644 "$clean_pacman_conf" "$target_root/etc/pacman.conf"
+
+install -d "$target_root/etc/default"
+cat > "$target_root/etc/default/grub" <<'GRUB_EOF'
+GRUB_DEFAULT=0
+GRUB_TIMEOUT=5
+GRUB_DISTRIBUTOR="Venom OS"
+GRUB_CMDLINE_LINUX_DEFAULT="quiet"
+GRUB_CMDLINE_LINUX="rootflags=subvol=@"
+GRUB_EOF
+
+# Venom repo terminal commands (separate from system updates): the
+# installed system gets its own pacman config for the Venom repo plus the
+# venom-update / venom-install commands. The main /etc/pacman.conf stays
+# Arch-only, so `pacman -Syu` never touches the Venom repo.
+if [[ -f /etc/pacman-venom.conf ]]; then
+  install -D -m 0644 /etc/pacman-venom.conf "$target_root/etc/pacman-venom.conf"
+else
+  echo "Warning: live /etc/pacman-venom.conf is missing; skipping" >&2
+fi
+for cmd in venom-update venom-install venom-check venom; do
+  if [[ -f "/usr/local/bin/$cmd" ]]; then
+    install -D -m 0755 "/usr/local/bin/$cmd" "$target_root/usr/local/bin/$cmd"
+  else
+    echo "Warning: live /usr/local/bin/$cmd is missing; skipping" >&2
+  fi
+done
+
+# Venom OS identity: the installed system must identify as Venom OS, not
+# Arch Linux (os-release comes from the Arch `filesystem` package).
+if [[ -x /usr/local/bin/venom-os-release ]]; then
+  /usr/local/bin/venom-os-release "$target_root"
+else
+  echo "Warning: live /usr/local/bin/venom-os-release is missing; skipping" >&2
+fi
+# Keep the identity after `filesystem` updates: a pacman hook rewrites
+# os-release right after every install/upgrade of that package.
+if [[ -f /usr/share/libalpm/hooks/venom-os-release.hook ]]; then
+  install -D -m 0644 /usr/share/libalpm/hooks/venom-os-release.hook "$target_root/usr/share/libalpm/hooks/venom-os-release.hook"
+else
+  echo "Warning: live venom-os-release.hook is missing; skipping" >&2
+fi
+if [[ -f /usr/local/bin/venom-os-release ]]; then
+  install -D -m 0755 /usr/local/bin/venom-os-release "$target_root/usr/local/bin/venom-os-release"
+else
+  echo "Warning: live /usr/local/bin/venom-os-release is missing; skipping" >&2
+fi
+
+echo "Venom OS package installation completed."
