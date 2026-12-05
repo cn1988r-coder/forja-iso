@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# shellcheck disable=SC2034
+# Venom OS ISO profile (archiso).
+#
+# Layout: this repository root IS the mkarchiso profile (flat layout,
+# the same structure other archiso-based projects use): profiledef.sh, packages.x86_64,
+# pacman.conf, airootfs/, syslinux/ and efiboot/ live here, and
+# scripts/build-iso.sh assembles them into an ISO with plain upstream
+# archiso (mkarchiso from the `archiso` package) — NOT a forked mkarchiso.
+# The live system is XFCE with LightDM; the installer is upstream
+# Calamares (AUR 3.4.2-2) with Venom's own config under calamares/.
+
+iso_name="venom"
+iso_label="VENOM_$(date +%Y%m)"
+iso_publisher="Venom OS"
+iso_application="Venom OS Live ISO"
+iso_version="$(date +%Y.%m.%d)"
+install_dir="arch"
+buildmodes=('iso')
+bootmodes=('bios.syslinux' 'uefi.systemd-boot')
+arch="x86_64"
+pacman_conf="pacman.conf"
+airootfs_image_type="squashfs"
+airootfs_image_tool_options=('-comp' 'zstd' '-Xcompression-level' '15')
+file_permissions=(
+  ["/etc/shadow"]="0:0:400"
+  ["/etc/gshadow"]="0:0:400"
+  ["/root"]="0:0:750"
+  ["/etc/sudoers.d"]="0:0:750"
+  ["/root/customize_airootfs.sh"]="0:0:755"
+  ["/usr/local/bin/venom-pacstrap"]="0:0:755"
+  ["/usr/local/bin/venom-apply-desktop"]="0:0:755"
+  ["/usr/local/bin/venom-update"]="0:0:755"
+  ["/usr/local/bin/venom-install"]="0:0:755"
+  ["/usr/local/bin/venom-check"]="0:0:755"
+  ["/usr/local/bin/venom"]="0:0:755"
+  ["/usr/local/bin/venom-os-release"]="0:0:755"
+)
