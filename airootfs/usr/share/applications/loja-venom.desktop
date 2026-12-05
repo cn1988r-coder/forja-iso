@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Loja Venom
+GenericName=Loja de aplicativos
+Comment=Loja de aplicativos do Venom OS — instale e atualize aplicativos
+Exec=/usr/bin/shelly-ui %u
+Icon=venom
+Terminal=false
+Categories=System;PackageManager;
+Keywords=loja;aplicativos;pacotes;instalar;atualizar;venom;shelly;
+StartupWMClass=com.shellyorg.shelly
