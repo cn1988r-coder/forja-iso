@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
+# Static checks for the Venom OS ISO profile (Endeavour-based layout).
+# Run from the repository root: bash scripts/check-calamares.sh
+# The profile root IS the repo root (flat layout): profiledef.sh,
+# packages.x86_64, pacman.conf, airootfs/, syslinux/, efiboot/,
+# calamares/, scripts/, .github/.
 set -Eeuo pipefail
 python3 - <<'PY'
 from pathlib import Path
@@ -6,6 +11,47 @@ import re
 import yaml
 
 root = Path(".")
+
+# --- NO ENDEAVOUR: nothing from EndeavourOS may appear anywhere ---
+# Carlos, Dec 5, 2026: no welcome/start screen, no logos, no names, no
+# GRUB theme — only Venom OS identity. This scan covers every text file
+# in the profile (layout, manifests, Calamares config, boot config,
+# scripts, workflows). Excluded, with reason:
+#   * README.md — it carries the one-line attribution to the upstream
+#     project the layout derives from (documentation, not the profile).
+#   * scripts/check-calamares.sh — this file itself (its grep patterns
+#     name the forbidden strings).
+#   * *.b64 / *.png — base64-encoded / binary images, not text; the
+#     forbidden substring could appear in encoded data by chance.
+#   * .git, scripts/work, scripts/out — version control / build output,
+#     not the profile.
+_forbidden = re.compile(r"endeavour|eos[-_]", re.IGNORECASE)
+_excluded = {"README.md", "scripts/check-calamares.sh"}
+for _path in sorted(root.rglob("*")):
+    if not _path.is_file():
+        continue
+    if ".git" in _path.parts or "work" in _path.parts or "out" in _path.parts:
+        continue
+    _rel = _path.relative_to(root).as_posix()
+    if _rel in _excluded or _path.suffix in {".b64", ".png"}:
+        continue
+    _text = _path.read_text(encoding="utf-8", errors="ignore")
+    assert not _forbidden.search(_text), f"Endeavour reference found in {_rel}"
+    assert "dracut" not in _text.lower(), f"dracut reference found in {_rel} (Venom uses mkinitcpio, not dracut)"
+    assert "endeavour" not in _rel.lower() and "eos-" not in _rel.lower(), f"Endeavour filename in the profile: {_rel}"
+    assert "dracut" not in _rel.lower(), f"dracut filename in the profile: {_rel}"
+    assert "splash.png" not in _rel.lower(), f"Boot splash image in the profile: {_rel} (Venom has no wallpaper file)"
+# The EOS repo and keyring must not be configured anywhere.
+for _conf in ("pacman.conf", "airootfs/etc/pacman.conf", "airootfs/etc/pacman-venom.conf", "airootfs/usr/share/venom/pacman.conf"):
+    _text = (root / _conf).read_text()
+    assert "[endeavouros]" not in _text, f"[endeavouros] repo must not be in {_conf}"
+    assert "endeavouros-mirrorlist" not in _text, f"EOS mirrorlist must not be in {_conf}"
+    assert "endeavouros-keyring" not in _text, f"EOS keyring must not be in {_conf}"
+
+# --- Calamares: upstream Calamares, Venom's own config ---
+# Never the EOS Calamares fork, its data/eos config, its eos_* modules,
+# or its branding dir: calamares/ holds only Venom's modules and the
+# venom branding. (Carlos, Dec 5, 2026.)
 settings_path = root / "calamares/settings.conf"
 settings = yaml.safe_load(settings_path.read_text(encoding="utf-8"))
 assert settings.get("modules-search") == ["local"], "Calamares must use the installed local modules"
@@ -43,6 +89,12 @@ assert not ({"unpack", "packages", "services", "initramfs"} & set(executed)), "F
 modules_dir = root / "calamares/modules"
 for path in modules_dir.glob("*.conf"):
     yaml.safe_load(path.read_text(encoding="utf-8"))
+# Only Venom's modules: no eos_* module from the EOS Calamares fork.
+_module_names = {p.stem for p in modules_dir.glob("*.conf")}
+assert _module_names == {"bootloader", "displaymanager", "keyboard", "locale", "mkinitcpio", "mount", "pacstrap", "partition", "services-systemd", "users", "venom-desktop"}, f"Unexpected Calamares modules: {sorted(_module_names)}"
+assert not any(name.startswith("eos") for name in _module_names), "EOS Calamares modules must not be in the profile"
+_branding_dirs = {p.name for p in (root / "calamares/branding").iterdir() if p.is_dir()}
+assert _branding_dirs == {"venom"}, f"Calamares branding must be venom only, found: {sorted(_branding_dirs)}"
 
 partition = yaml.safe_load((modules_dir / "partition.conf").read_text())
 assert partition.get("defaultFileSystemType") == "btrfs", "Btrfs must be the default filesystem"
@@ -56,7 +108,42 @@ assert pacstrap.get("dontChroot") is True, "pacstrap must run from the live envi
 mkinitcpio = yaml.safe_load((modules_dir / "mkinitcpio.conf").read_text())
 assert mkinitcpio.get("dontChroot") is False, "mkinitcpio must run inside the installed target"
 
-manifest = root / "arch/airootfs/usr/share/venom/installed-packages.x86_64"
+# --- Profile identity (profiledef.sh) ---
+profiledef_text = (root / "profiledef.sh").read_text()
+assert 'iso_name="venom"' in profiledef_text, "profiledef iso_name must be venom"
+assert 'iso_label="VENOM_' in profiledef_text, "profiledef iso_label must be VENOM_..."
+assert 'iso_publisher="Venom OS"' in profiledef_text, "profiledef iso_publisher must be Venom OS"
+assert 'iso_application="Venom OS Live ISO"' in profiledef_text, "profiledef iso_application must be Venom OS Live ISO"
+assert "bootmodes=('bios.syslinux' 'uefi.systemd-boot')" in profiledef_text, "profiledef must boot BIOS (syslinux) and UEFI (systemd-boot)"
+assert "'-comp' 'zstd'" in profiledef_text, "profiledef must compress the live image with zstd"
+for _perm in ('["/etc/shadow"]="0:0:400"', '["/etc/gshadow"]="0:0:400"', '["/root"]="0:0:750"', '["/etc/sudoers.d"]="0:0:750"', '["/root/customize_airootfs.sh"]="0:0:755"'):
+    assert _perm in profiledef_text, f"profiledef is missing file permission {_perm}"
+
+# --- Boot: syslinux + systemd-boot entries must boot the LTS kernel ---
+syslinux_dir = root / "syslinux"
+for _cfg in ("syslinux.cfg", "archiso_head.cfg", "archiso_sys.cfg", "archiso_sys-linux.cfg", "archiso_tail.cfg", "archiso_pxe.cfg", "archiso_pxe-linux.cfg"):
+    assert (syslinux_dir / _cfg).exists(), f"syslinux boot config {_cfg} is missing"
+head = (syslinux_dir / "archiso_head.cfg").read_text()
+assert "MENU TITLE Venom OS" in head, "Boot menu title must be Venom OS"
+assert "MENU BACKGROUND" not in head, "Boot menu must not reference a background image (Venom has no wallpaper file)"
+sys_linux = (syslinux_dir / "archiso_sys-linux.cfg").read_text()
+assert "vmlinuz-linux-lts" in sys_linux and "initramfs-linux-lts.img" in sys_linux, "syslinux entries must boot the LTS kernel"
+assert not re.search(r"vmlinuz-linux(?!-lts)", sys_linux), "syslinux entries must never reference the regular linux kernel"
+assert "initramfs-linux.img" not in sys_linux, "syslinux entries must never reference the regular initramfs"
+assert "Venom OS" in sys_linux, "syslinux menu labels must say Venom OS"
+pxe_linux = (syslinux_dir / "archiso_pxe-linux.cfg").read_text()
+assert "vmlinuz-linux-lts" in pxe_linux and "initramfs-linux-lts.img" in pxe_linux, "PXE entries must boot the LTS kernel too"
+assert not re.search(r"vmlinuz-linux(?!-lts)", pxe_linux), "PXE entries must never reference the regular linux kernel"
+efiboot_entries = root / "efiboot/loader/entries"
+assert (root / "efiboot/loader/loader.conf").read_text().splitlines()[0] == "default venom-x86_64-linux.conf", "systemd-boot must default to the Venom LTS entry"
+for _entry in ("venom-x86_64-linux.conf", "venom-x86_64-linux-fallback.conf"):
+    _entry_text = (efiboot_entries / _entry).read_text()
+    assert "vmlinuz-linux-lts" in _entry_text and "initramfs-linux-lts.img" in _entry_text, f"UEFI entry {_entry} must boot the LTS kernel"
+    assert not re.search(r"vmlinuz-linux(?!-lts)", _entry_text), f"UEFI entry {_entry} must never reference the regular linux kernel"
+    assert "Venom OS" in _entry_text, f"UEFI entry {_entry} must be titled Venom OS"
+assert "memtest.efi" in (efiboot_entries / "venom-x86_64-memtest86+.conf").read_text(), "UEFI memtest entry is missing"
+
+manifest = root / "airootfs/usr/share/venom/installed-packages.x86_64"
 packages = [line.strip() for line in manifest.read_text().splitlines() if line.strip() and not line.lstrip().startswith("#")]
 assert {"base", "linux-lts", "linux-firmware", "intel-ucode", "amd-ucode", "mkinitcpio", "btrfs-progs", "grub", "efibootmgr", "xorg-server", "mesa", "xfce4-panel", "xfwm4", "xfdesktop", "xfce4-session", "thunar", "xfce4-terminal", "xfce4-docklike-plugin", "xfce4-whiskermenu-plugin", "xfce4-clipman-plugin", "xfce4-pulseaudio-plugin", "thunar-media-tags-plugin", "thunar-shares-plugin"} <= set(packages), "Installed manifest is missing base system or XFCE packages"
 assert not any("plank" in p or "brave" in p or "ashyterm" in p for p in packages), "Installed manifest must not contain Plank, Brave or ashyterm"
@@ -64,6 +151,7 @@ assert {"firefox", "shelly"} <= set(packages), "Installed manifest must include 
 assert "calamares" not in packages and "calamares-git" not in packages, "Calamares is a live-ISO-only package"
 assert {"ferdium"}.isdisjoint(packages), "Ferdium must be appended from the generated ISO repository"
 assert not any("pamac" in pkg for pkg in packages), "Pamac was removed: Shelly is the only store"
+assert "snapd" not in packages, "Snap was removed: the store uses Flatpak and Arch Linux only, no Snap"
 assert {"papirus-folders", "bibata-cursor-theme"} <= set(packages), "Installed system is missing Papirus folders or Bibata cursor"
 assert "xfce4" not in packages and "xfce4-goodies" not in packages, "Installed manifest must use explicit packages, not interactive groups"
 assert not any(p.startswith("mate-") for p in packages), "Installed manifest must not contain MATE packages"
@@ -71,47 +159,65 @@ assert not ({"mate", "caja", "marco", "pluma", "eom", "atril", "engrampa", "mozo
 assert "dconf" not in packages, "dconf was only used for MATE defaults"
 assert len(packages) == len(set(packages)), "Installed package manifest contains duplicates"
 
-live_pacman = (root / "arch/airootfs/etc/pacman.conf").read_text()
+# pacman configs: live (airootfs), profile (mkarchiso), clean installed.
+live_pacman = (root / "airootfs/etc/pacman.conf").read_text()
 assert "[venom-aur]" in live_pacman, "Live pacman config is missing the AUR repository section"
 assert "Server = file:///usr/share/venom/repo" in live_pacman, "Live AUR repository path is incorrect"
 assert "[customrepo]" not in live_pacman, "Stale/mismatched AUR repository name remains"
 assert "[central-arch-aur]" not in live_pacman, "Stale Central Arch repository name remains"
+profile_pacman = (root / "pacman.conf").read_text()
+assert "[venom-aur]" not in profile_pacman, "Profile pacman.conf must not hardcode the local AUR repo (build-iso.sh appends it at build time)"
+assert "IgnorePkg = linux" in profile_pacman, "Profile pacman.conf must ignore the regular linux package (LTS only)"
+assert "[core]" in profile_pacman and "[extra]" in profile_pacman, "Profile pacman.conf must use the official Arch repos"
+assert "[venom]" not in profile_pacman, "Profile pacman.conf must stay Arch-only"
+clean_pacman = (root / "airootfs/usr/share/venom/pacman.conf").read_text()
+assert "[venom-aur]" not in clean_pacman, "Clean target pacman.conf must not keep the live local AUR repo"
+assert "[core]" in clean_pacman and "[extra]" in clean_pacman, "Clean target pacman.conf must use the official Arch repos"
 
 build_script = (root / "scripts/build-iso.sh").read_text()
-assert 'SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"' in build_script and 'ROOT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"' in build_script, "ISO builder must load the repository-root Arch profile and Calamares configuration"
+assert 'SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"' in build_script and 'ROOT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"' in build_script, "ISO builder must load the repository-root profile and Calamares configuration"
 assert 'SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"' in build_script, "ISO outputs and work directory must remain under scripts/"
 assert "central-arch" not in build_script and "Central Arch" not in build_script, "Stale Central Arch name remains in the build script"
+assert "releng" not in build_script, "The old Arch profile's releng base is gone: the profile is the repo root, no base is copied underneath"
 assert "mate-" not in build_script and "org.mate" not in build_script and "mate-tune" not in build_script, "MATE code remains in the build script"
+# The profile's customize_airootfs.sh is the single source of truth: the
+# builder must NOT rewrite it from a heredoc (the old Arch profile did,
+# and the two copies drifted).
+assert 'cat > "$PROFILE/airootfs/root/customize_airootfs.sh" <<' not in build_script, "build-iso.sh must not rewrite customize_airootfs.sh from a heredoc"
+assert "customize_airootfs.sh\" <<'EOF'" not in build_script, "build-iso.sh must not rewrite customize_airootfs.sh from a heredoc"
 generated_packages = re.search(r'cat >> "\$PROFILE/packages\.x86_64" <<\'EOF\'\n(.*?)\nEOF', build_script, re.S)
 assert generated_packages is not None, "ISO builder must declare its additional live packages"
 generated_package_names = {line.strip() for line in generated_packages.group(1).splitlines() if line.strip() and not line.lstrip().startswith("#")}
-assert not ({"xorg-apps", "mate", "mate-extra", "brisk-menu", "xfce4", "xfce4-goodies"} & generated_package_names), "CI package installation must use explicit available package names, not interactive groups or unavailable packages"
+# packages.x86_64 is already the complete static live list, so the
+# builder appends ONLY the AUR packages (built locally in /repo).
+assert generated_package_names == {"ferdium", "papirus-folders", "bibata-cursor-theme", "calamares", "shelly", "grub-btrfs-git", "ckbcomp"}, f"Generated live packages must be exactly the AUR set, found: {sorted(generated_package_names)}"
 assert not any(p.startswith("mate-") for p in generated_package_names), "Generated live packages must not contain MATE packages"
-assert {"xfce4-panel", "xfwm4", "xfdesktop", "xfce4-session", "thunar", "xfce4-terminal", "firefox", "shelly", "xfce4-docklike-plugin", "xfce4-whiskermenu-plugin", "xfce4-clipman-plugin", "xfce4-pulseaudio-plugin", "thunar-media-tags-plugin", "thunar-shares-plugin"} <= generated_package_names, "Generated live packages are missing XFCE, Firefox or Shelly"
 assert not any("plank" in p or "brave" in p or "ashyterm" in p for p in generated_package_names), "Generated live packages must not contain Plank, Brave or ashyterm"
 assert 'repo-add -n "${REPO_SRC}/venom-aur.db.tar.gz" "${aur_packages[@]}"' in build_script, "Build must generate a database matching the live repository name"
 assert "file:///repo" in build_script and "[venom-aur]" in build_script, "mkarchiso repository name/path mismatch"
 assert "/usr/share/venom/repo" in build_script, "AUR packages must be embedded for the live installer"
 assert "installed-packages.x86_64" in build_script and "ferdium" in build_script, "AUR applications must be installed into the target system"
 assert "pamac" not in build_script.lower(), "Pamac must not be built or installed (Shelly is the only store)"
+assert "calamares/branding" in build_script, "build-iso.sh must copy the Calamares branding into the live ISO"
+assert 'airootfs/etc/calamares/settings.conf' in build_script, "build-iso.sh must install the Calamares settings into the live ISO"
+assert "mkarchiso -v" in build_script, "build-iso.sh must build the ISO with mkarchiso"
 
-pacstrap_script = (root / "arch/airootfs/usr/local/bin/venom-pacstrap").read_text()
+pacstrap_script = (root / "airootfs/usr/local/bin/venom-pacstrap").read_text()
 assert 'pacstrap -K -C /etc/pacman.conf "$target_root"' in pacstrap_script, "pacstrap must use the live ISO repository configuration"
 assert 'install -D -m 0644 "$clean_pacman_conf" "$target_root/etc/pacman.conf"' in pacstrap_script, "Installed system must receive the clean official-repository configuration"
 assert "central-arch" not in pacstrap_script, "Stale Central Arch name remains in venom-pacstrap"
 # Full-distro install, not a bare Arch install: pacstrap installs the whole
-# 68-package manifest (base + XFCE + Thunar + Firefox + Shelly + LightDM +
-# GRUB + Btrfs + Timeshift + cronie), and the target is branded Venom OS in GRUB.
+# 69-package manifest (base + XFCE + Thunar + Firefox + Shelly + Flatpak +
+# LightDM + GRUB + Btrfs + Timeshift + cronie), and the target is branded Venom OS in GRUB.
 assert 'GRUB_DISTRIBUTOR="Venom OS"' in pacstrap_script, "Installed GRUB must be branded Venom OS"
+assert "GRUB_BACKGROUND" not in pacstrap_script, "Installed GRUB must not reference a background image (Venom has no wallpaper file)"
 assert 'packages_file="/usr/share/venom/installed-packages.x86_64"' in pacstrap_script, "pacstrap must install from the Venom OS manifest, not just base"
-assert len(packages) == 68, "Installed-packages manifest must contain the full 68-package distro set (66 + intel/amd-ucode)"
+assert len(packages) == 69, "Installed-packages manifest must contain the full 69-package distro set (67 + intel/amd-ucode)"
 assert {"timeshift", "cronie"} <= set(packages), "Installed system is missing Timeshift or cronie (snapshot scheduling)"
 assert "fastfetch" in packages, "Installed system is missing fastfetch"
+assert "flatpak" in packages, "Installed system is missing flatpak (Loja Venom needs it for the Flatpak source)"
 pacstrap_conf_text = (modules_dir / "pacstrap.conf").read_text()
 assert "/usr/local/bin/venom-pacstrap" in pacstrap_conf_text, "Calamares pacstrap step must call venom-pacstrap"
-clean_pacman = (root / "arch/pacman.conf").read_text()
-assert "[venom-aur]" not in clean_pacman, "Clean target pacman.conf must not keep the live local AUR repo"
-assert "[core]" in clean_pacman and "[extra]" in clean_pacman, "Clean target pacman.conf must use the official Arch repos"
 # Always LTS kernel: the installed system and the live ISO run linux-lts
 # (with headers); the regular linux package must never be installed, and
 # pacman.conf must ignore it so it can never slip in on an update.
@@ -129,31 +235,30 @@ assert "IgnorePkg = linux" in live_pacman, "Live pacman.conf must ignore the reg
 # point at it either (it uses the local [venom-aur] repo).
 assert "[venom]" not in clean_pacman, "Main pacman.conf must stay Arch-only: the Venom repo is a separate command, not part of pacman -Syu"
 assert "[venom]" not in live_pacman, "Live pacman.conf must not point at the remote Venom repo (it uses the local [venom-aur] repo)"
-venom_conf = (root / "arch/airootfs/etc/pacman-venom.conf").read_text()
+venom_conf = (root / "airootfs/etc/pacman-venom.conf").read_text()
 assert "[venom]" in venom_conf, "Separate Venom pacman config is missing the [venom] section"
 assert "Server = https://raw.githubusercontent.com/cn1988r-coder/forja-updates-/main/x86_64" in venom_conf, "Venom repo must point at forja-updates-"
 assert "SigLevel = Optional TrustAll" in venom_conf, "Venom repo packages are unsigned (Optional TrustAll)"
 assert venom_conf.index("[core]") < venom_conf.index("[extra]") < venom_conf.index("[venom]"), "Official Arch repos must come before [venom] in the Venom config too, so Arch wins ties"
 for cmd in ("venom-update", "venom-install", "venom-check", "venom"):
-    cmd_path = root / f"arch/airootfs/usr/local/bin/{cmd}"
+    cmd_path = root / f"airootfs/usr/local/bin/{cmd}"
     assert cmd_path.exists(), f"Venom repo command {cmd} is missing"
     cmd_text = cmd_path.read_text()
     assert 'CONFIG="/etc/pacman-venom.conf"' in cmd_text, f"{cmd} must use the separate Venom pacman config"
     assert '"$CONFIG"' in cmd_text, f"{cmd} must pass its own config to pacman"
-    profiledef_text = (root / "arch/profiledef.sh").read_text()
     assert f'["/usr/local/bin/{cmd}"]="0:0:755"' in profiledef_text, f"profiledef must mark {cmd} executable"
     cmd_calls = [line for line in cmd_text.splitlines() if "pacman " in line and not line.strip().startswith("#")]
     assert not any("-Syu" in line for line in cmd_calls), f"{cmd} must never run a full system upgrade"
-venom_text = (root / "arch/airootfs/usr/local/bin/venom").read_text()
+venom_text = (root / "airootfs/usr/local/bin/venom").read_text()
 assert "Quer instalar? [s/n]" in venom_text, "The easy `venom` command must ask before installing"
-check_text = (root / "arch/airootfs/usr/local/bin/venom-check").read_text()
+check_text = (root / "airootfs/usr/local/bin/venom-check").read_text()
 assert "--noconfirm" not in check_text, "venom-check must never install anything"
 assert "venom-update" in check_text, "venom-check must point to venom-update for installing"
-update_text = (root / "arch/airootfs/usr/local/bin/venom-update").read_text()
+update_text = (root / "airootfs/usr/local/bin/venom-update").read_text()
 assert '"venom"' in update_text, "venom-update must filter updates to the venom repo only"
 pacman_calls = [line for line in update_text.splitlines() if "pacman " in line and not line.strip().startswith("#")]
 assert not any("-Syu" in line for line in pacman_calls), "venom-update must never run a full system upgrade"
-install_text = (root / "arch/airootfs/usr/local/bin/venom-install").read_text()
+install_text = (root / "airootfs/usr/local/bin/venom-install").read_text()
 assert "não está no repositório Venom" in install_text, "venom-install must refuse packages that are not in the Venom repo"
 assert "pacman-venom.conf" in pacstrap_script, "venom-pacstrap must copy the Venom repo config into the installed system"
 assert "venom-update" in pacstrap_script and "venom-install" in pacstrap_script and "venom-check" in pacstrap_script and "venom" in pacstrap_script, "venom-pacstrap must copy the Venom repo commands into the installed system"
@@ -163,7 +268,7 @@ assert "venom-update" in pacstrap_script and "venom-install" in pacstrap_script 
 # os-release comes from the Arch `filesystem` package. venom-pacstrap
 # writes it into the target, and a pacman hook keeps it after
 # `filesystem` updates. The live ISO identifies as Venom too.
-os_release_script = root / "arch/airootfs/usr/local/bin/venom-os-release"
+os_release_script = root / "airootfs/usr/local/bin/venom-os-release"
 assert os_release_script.exists(), "venom-os-release script is missing"
 os_release_text = os_release_script.read_text()
 assert 'NAME="Venom OS"' in os_release_text, "os-release must name Venom OS"
@@ -172,17 +277,15 @@ assert "ID=venom" in os_release_text, "os-release ID must be venom"
 assert "ID_LIKE=arch" in os_release_text, "os-release must declare ID_LIKE=arch (Arch-based)"
 assert '/usr/local/bin/venom-os-release "$target_root"' in pacstrap_script, "venom-pacstrap must write the Venom os-release into the installed system"
 assert "venom-os-release.hook" in pacstrap_script, "venom-pacstrap must copy the os-release hook into the installed system"
-hook_path = root / "arch/airootfs/usr/share/libalpm/hooks/venom-os-release.hook"
+hook_path = root / "airootfs/usr/share/libalpm/hooks/venom-os-release.hook"
 assert hook_path.exists(), "os-release pacman hook is missing"
 hook_text = hook_path.read_text()
 assert "Target = filesystem" in hook_text, "os-release hook must trigger on the filesystem package"
 assert "When = PostTransaction" in hook_text, "os-release hook must run after the transaction"
 assert "Exec = /usr/local/bin/venom-os-release" in hook_text, "os-release hook must run venom-os-release"
-assert '["/usr/local/bin/venom-os-release"]="0:0:755"' in (root / "arch/profiledef.sh").read_text(), "profiledef must mark venom-os-release executable"
-customize_text = (root / "arch/airootfs/root/customize_airootfs.sh").read_text()
-build_text = (root / "scripts/build-iso.sh").read_text()
-for text, where in ((customize_text, "customize_airootfs.sh"), (build_text, "build-iso.sh")):
-    assert "/usr/local/bin/venom-os-release" in text, f"Live system must identify as Venom OS in {where}"
+assert '["/usr/local/bin/venom-os-release"]="0:0:755"' in profiledef_text, "profiledef must mark venom-os-release executable"
+customize_text = (root / "airootfs/root/customize_airootfs.sh").read_text()
+assert "/usr/local/bin/venom-os-release" in customize_text, "Live system must identify as Venom OS in customize_airootfs.sh"
 
 # --- Lock: the installer can only install Venom, never bare Arch ---
 # The only package-installing step is shellprocess@pacstrap (venom-pacstrap);
@@ -200,46 +303,70 @@ for required in ("base", "linux-lts", "xfce4-panel", "firefox", "shelly", "light
 # the live ISO, so the installed system can never come out stock-looking.
 assert "Refusing to install: live /etc/skel/" in pacstrap_script, "venom-pacstrap must refuse to install without the Venom desktop config"
 # venom-apply-desktop refuses to continue if the target skel is incomplete.
-apply_text = (root / "arch/airootfs/usr/local/bin/venom-apply-desktop").read_text()
+apply_text = (root / "airootfs/usr/local/bin/venom-apply-desktop").read_text()
 assert "Refusing to continue: target /etc/skel/" in apply_text, "venom-apply-desktop must refuse an incomplete target skel"
 
 aur_builder = (root / "scripts/build-aur-packages.sh").read_text()
 for package in ("ferdium", "papirus-folders", "python-clickgen", "bibata-cursor-theme", "calamares", "shelly", "grub-btrfs-git", "ckbcomp"):
     assert f"build_aur {package}" in aur_builder, f"AUR build is missing {package}"
 
-iso_packages = [line.strip() for line in (root / "arch/packages.x86_64").read_text().splitlines() if line.strip() and not line.lstrip().startswith("#")]
+iso_packages = [line.strip() for line in (root / "packages.x86_64").read_text().splitlines() if line.strip() and not line.lstrip().startswith("#")]
 assert not ({"papirus-folders", "bibata-cursor-theme", "calamares", "shelly", "grub-btrfs-git", "ckbcomp"} & set(iso_packages)), "AUR packages are appended dynamically by build-iso.sh; do not duplicate them in packages.x86_64"
 assert "calamares" not in iso_packages, "Calamares is appended dynamically by build-iso.sh"
 assert "xfce4" not in iso_packages and "xfce4-goodies" not in iso_packages, "Package groups cause interactive selection in CI"
 assert not any(p.startswith("mate-") for p in iso_packages), "Live ISO package list must not contain MATE packages"
 assert not ({"mate", "caja", "marco", "pluma", "eom", "atril", "engrampa", "mozo", "dconf"} & set(iso_packages)), "Live ISO package list must not contain MATE applications"
-assert {"linux-firmware", "xorg-server", "mesa", "xfce4-panel", "xfwm4", "xfdesktop", "xfce4-session", "thunar", "xfce4-terminal", "firefox", "arch-install-scripts", "xfce4-docklike-plugin", "xfce4-whiskermenu-plugin", "xfce4-clipman-plugin", "xfce4-pulseaudio-plugin", "thunar-media-tags-plugin", "thunar-shares-plugin"} <= set(iso_packages), "Live ISO is missing firmware, the graphical stack, XFCE or Firefox"
+assert {"linux-firmware", "xorg-server", "mesa", "xfce4-panel", "xfwm4", "xfdesktop", "xfce4-session", "thunar", "xfce4-terminal", "firefox", "arch-install-scripts", "xfce4-docklike-plugin", "xfce4-whiskermenu-plugin", "xfce4-clipman-plugin", "xfce4-pulseaudio-plugin", "thunar-media-tags-plugin", "thunar-shares-plugin", "lightdm", "lightdm-gtk-greeter"} <= set(iso_packages), "Live ISO is missing firmware, the graphical stack, XFCE, LightDM or Firefox"
 assert "linux-lts" in iso_packages and "linux-lts-headers" in iso_packages, "Live ISO must run the LTS kernel (linux-lts)"
 assert "linux" not in set(iso_packages), "Regular linux kernel must never be in the live ISO package list (LTS only)"
 assert "linux" not in generated_package_names, "Regular linux kernel must never be appended to the live ISO packages (LTS only)"
 assert not any("plank" in p or "brave" in p or "ashyterm" in p for p in iso_packages), "Live ISO package list must not contain Plank, Brave or ashyterm"
+assert "snapd" not in iso_packages, "Live ISO package list must not contain Snap (Flatpak and Arch Linux only)"
 assert {"mkinitcpio-nfs-utils", "nbd", "curl", "gnupg", "openssl", "pv"} <= set(iso_packages), "Archiso PXE hooks are missing their official runtime dependencies"
 assert len(iso_packages) == len(set(iso_packages)), "ISO package list contains duplicates"
+assert len(iso_packages) == 135, "ISO package list must contain the full 135-package live set (update this count when the live list changes)"
+# Live list additions vs the old Arch profile (the flat profile has no
+# releng base underneath, so filesystem tools, firmware and the boot
+# entries' packages must be listed explicitly here).
+assert {"dosfstools", "e2fsprogs", "exfatprogs", "ntfs-3g", "cryptsetup", "device-mapper", "linux-firmware-marvell", "sof-firmware", "alsa-firmware", "usbutils", "smartmontools", "nano", "less", "wget", "rsync", "unzip", "inxi", "memtest86+", "memtest86+-efi", "efitools", "xorg-xinit", "btop", "xdg-user-dirs", "pipewire-alsa", "gvfs-afc", "gvfs-gphoto2"} <= set(iso_packages), "Live ISO is missing filesystem tools, firmware, diagnostics or boot packages"
+# No Endeavour / KDE / dracut packages on the live ISO (exact names).
+_eos_packages = {"endeavouros-keyring", "endeavouros-mirrorlist", "endeavouros-branding", "eos-hooks", "eos-quickstart", "eos-log-tool", "eos-packagelist", "eos-rankmirrors", "eos-apps-info", "reflector-simple", "rate-mirrors", "yay", "welcome", "dracut", "eos-dracut", "kernel-install-for-dracut"}
+assert _eos_packages.isdisjoint(set(iso_packages)), f"Live ISO must not contain Endeavour packages: {sorted(_eos_packages & set(iso_packages))}"
+_kde_packages = {"plasma-desktop", "plasma-workspace", "plasma-nm", "plasma-pa", "plasma-disks", "plasma-systemmonitor", "plasma-login-manager", "plasma-browser-integration", "dolphin", "dolphin-plugins", "konsole", "kate", "kcalc", "okular", "gwenview", "spectacle", "sddm", "kdeconnect", "kio-extras", "kio-admin", "kio-fuse", "breeze-gtk", "kde-gtk-config", "kwallet-pam", "powerdevil", "xdg-desktop-portal-kde", "ark", "bluedevil", "kinfocenter", "kscreen", "kdeplasma-addons", "kde-cli-tools", "kdenetwork-filesharing", "print-manager", "haruna", "ffmpegthumbs", "fwupd", "endeavouros-konsole-colors", "tesseract-data-eng", "kdegraphics-thumbnailers", "kimageformats", "kwayland-integration"}
+assert _kde_packages.isdisjoint(set(iso_packages)), f"Live ISO must not contain KDE/Plasma (Venom is XFCE only): {sorted(_kde_packages & set(iso_packages))}"
+assert "dracut" not in set(iso_packages), "Live ISO must not contain dracut (Venom uses mkinitcpio)"
+assert not (root / "airootfs/etc/dracut.conf.d").exists(), "dracut config must not be in the live system"
+assert not (root / "airootfs/usr/lib/endeavouros-release").exists(), "EOS release file must not be in the live system"
 
 # No MATE panel layout: XFCE uses its stock panel. The old layout file must be gone.
-assert not (root / "arch/airootfs/usr/share/mate-panel/layouts/central-modern.layout").exists(), "MATE panel layout was not removed"
-assert not (root / "arch/airootfs/usr/share/mate-panel").exists(), "MATE panel directory was not removed"
-assert not (root / "arch/airootfs/etc/xdg/autostart/mate-panel-central.desktop").exists(), "Do not start a second panel through autostart"
+assert not (root / "airootfs/usr/share/mate-panel/layouts/central-modern.layout").exists(), "MATE panel layout was not removed"
+assert not (root / "airootfs/usr/share/mate-panel").exists(), "MATE panel directory was not removed"
+assert not (root / "airootfs/etc/xdg/autostart/mate-panel-central.desktop").exists(), "Do not start a second panel through autostart"
 
-customize = (root / "arch/airootfs/root/customize_airootfs.sh").read_text()
-assert "Materia-dark" in customize and "Papirus-Dark" in customize and "Noto Sans" in customize, "XFCE/GTK defaults are missing from customize_airootfs.sh"
-assert "xsettings.xml" in customize, "XFCE xfconf defaults are missing from customize_airootfs.sh"
-# Live session in Portuguese (Brazil): installer UI in pt-BR, Calamares
-# guesses the br keyboard layout, console keymap br-abnt2. build-iso.sh
-# rewrites customize_airootfs.sh from a heredoc at build time, so the same
-# lines must be in the build script too.
-for text, where in ((customize, "customize_airootfs.sh"), (build_script, "build-iso.sh")):
-    assert "pt_BR.UTF-8" in text and "LANG=pt_BR.UTF-8" in text, f"Live pt-BR locale is missing from {where}"
-    assert "KEYMAP=br-abnt2" in text, f"Live console keymap br-abnt2 is missing from {where}"
-    # Brazilian-only: every other UTF-8 locale line is commented out before
-    # pt_BR is enabled, so no other language is installed on the live ISO.
-    assert "s/^[^#].*UTF-8/#&/" in text, f"Live ISO must disable all non-Brazilian locales in {where}"
-    assert "en_US" not in text, f"No other locale (en_US) may be enabled in {where}"
+# customize_airootfs.sh is the single source of truth for the live
+# session (no heredoc rewrite in build-iso.sh anymore): theme, locale,
+# keyboard, compositing and the live-user copies must all be here, and
+# NOT in build-iso.sh.
+assert "Materia-dark" in customize_text and "Papirus-Dark" in customize_text and "Noto Sans" in customize_text, "XFCE/GTK defaults are missing from customize_airootfs.sh"
+assert "xsettings.xml" in customize_text, "XFCE xfconf defaults are missing from customize_airootfs.sh"
+assert ".config/gtk-4.0/settings.ini" in customize_text, "GTK4 settings are missing from customize_airootfs.sh (Shelly would render light and the install lock would refuse)"
+assert "gtk-application-prefer-dark-theme=1" in customize_text, "GTK4 dark preference is missing from customize_airootfs.sh"
+assert "papirus-folders -C blue" in customize_text, "Blue Papirus folders step is missing from customize_airootfs.sh"
+assert "xfwm4.xml" in customize_text, "xfwm4 compositing config is missing from customize_airootfs.sh"
+assert "use_compositing" in customize_text, "xfwm4 compositing must be enabled in customize_airootfs.sh"
+assert "pt_BR.UTF-8" in customize_text and "LANG=pt_BR.UTF-8" in customize_text, "Live pt-BR locale is missing from customize_airootfs.sh"
+assert "KEYMAP=br-abnt2" in customize_text, "Live console keymap br-abnt2 is missing from customize_airootfs.sh"
+# Brazilian-only: every other UTF-8 locale line is commented out before
+# pt_BR is enabled, so no other language is installed on the live ISO.
+assert "s/^[^#].*UTF-8/#&/" in customize_text, "Live ISO must disable all non-Brazilian locales in customize_airootfs.sh"
+assert "en_US" not in customize_text, "No other locale (en_US) may be enabled in customize_airootfs.sh"
+assert "gtk-4.0/gtk.css" in customize_text, "customize_airootfs.sh must copy the Venom GTK4 accent to the live user"
+assert ".config/shelly" in customize_text, "customize_airootfs.sh must copy the Shelly settings to the live user"
+assert "xfce4-panel.xml" in customize_text and "docklike-2.rc" in customize_text and "xfce4-desktop.xml" in customize_text and "uca.xml" in customize_text and "xfwm4.xml" in customize_text, "customize_airootfs.sh must copy the skel panel/desktop/Thunar/xfwm4 config to the live user"
+assert "xfce4" in customize_text and "Thunar" in customize_text, "customize_airootfs.sh must copy the skel XFCE/Thunar config to an existing live user"
+assert ".config/gtk-4.0/settings.ini" not in build_script, "build-iso.sh must not contain the GTK4 settings (customize_airootfs.sh is the single source of truth)"
+assert "papirus-folders -C blue" not in build_script, "build-iso.sh must not contain the Papirus folders step (customize_airootfs.sh is the single source of truth)"
+assert "LANG=pt_BR.UTF-8" not in build_script, "build-iso.sh must not contain the locale setup (customize_airootfs.sh is the single source of truth)"
 
 # --- Brazilian keyboard (Calamares) ---
 # Live X keyboard is Brazilian ABNT2 (layout br, variant abnt2, model abnt2),
@@ -248,9 +375,9 @@ for text, where in ((customize, "customize_airootfs.sh"), (build_script, "build-
 keyboard_conf = yaml.safe_load((root / "calamares/modules/keyboard.conf").read_text())
 assert keyboard_conf.get("guessLayout") is True, "Calamares keyboard module must guess the layout from the locale"
 assert keyboard_conf.get("xOrgConfFileName") == "/etc/X11/xorg.conf.d/00-keyboard.conf", "Calamares keyboard module must write the standard X11 keyboard file"
-xkb_conf = (root / "arch/airootfs/etc/X11/xorg.conf.d/00-keyboard.conf").read_text()
+xkb_conf = (root / "airootfs/etc/X11/xorg.conf.d/00-keyboard.conf").read_text()
 assert '"XkbLayout" "br"' in xkb_conf and '"XkbVariant" "abnt2"' in xkb_conf and '"XkbModel" "abnt2"' in xkb_conf, "Live X keyboard must be Brazilian ABNT2 (br/abnt2/abnt2)"
-assert "org/mate" not in customize and "Marco" not in customize and "dconf" not in customize and "mate-panel" not in customize, "MATE configuration remains in customize_airootfs.sh"
+assert "org/mate" not in customize_text and "Marco" not in customize_text and "dconf" not in customize_text and "mate-panel" not in customize_text, "MATE configuration remains in customize_airootfs.sh"
 
 assert 'aur_packages=("${REPO_SRC}"/*.pkg.tar.zst)' in build_script, "Repository assembly must include split/debug package artifacts"
 assert 'pacman -Qp "$package_file" | awk \'{print $1}\'' in build_script, "AUR artifacts must be validated by package metadata"
@@ -278,7 +405,7 @@ assert "fstrim.timer" in service_names, "Weekly SSD TRIM (fstrim.timer) must be 
 # live ISO and are copied into the target by venom-apply-desktop; the
 # services are enabled by the Calamares services-systemd step, which runs
 # after venom-desktop in the exec sequence.
-recovery_script = root / "arch/airootfs/usr/local/lib/venom/configure-recovery"
+recovery_script = root / "airootfs/usr/local/lib/venom/configure-recovery"
 assert recovery_script.exists(), "Timeshift first-boot setup script is missing"
 recovery_text = recovery_script.read_text()
 assert '"schedule_weekly": "true"' in recovery_text, "Timeshift weekly snapshots are not enabled"
@@ -287,12 +414,12 @@ assert '"count_weekly": "2"' in recovery_text, "Timeshift weekly rotation (keep 
 assert '"count_daily": "3"' in recovery_text, "Timeshift daily rotation (keep 3, small SSD) is not configured"
 assert '"count_boot": "3"' in recovery_text, "Timeshift boot rotation (keep 3, small SSD) is not configured"
 assert "timeshift --create" in recovery_text, "First snapshot is not created at first boot"
-assert (root / "arch/airootfs/etc/systemd/system/venom-recovery-setup.service").exists(), "First-boot recovery service is missing"
-assert (root / "arch/airootfs/etc/systemd/system/grub-btrfsd.service.d/override.conf").exists(), "grub-btrfsd override is missing"
+assert (root / "airootfs/etc/systemd/system/venom-recovery-setup.service").exists(), "First-boot recovery service is missing"
+assert (root / "airootfs/etc/systemd/system/grub-btrfsd.service.d/override.conf").exists(), "grub-btrfsd override is missing"
 services_text = (root / "calamares/modules/services-systemd.conf").read_text()
 for service in ("cronie.service", "grub-btrfsd.service", "venom-recovery-setup.service"):
     assert service in services_text, f"Calamares does not enable {service} on the installed system"
-apply_desktop = (root / "arch/airootfs/usr/local/bin/venom-apply-desktop").read_text()
+apply_desktop = (root / "airootfs/usr/local/bin/venom-apply-desktop").read_text()
 assert "configure-recovery" in apply_desktop and "venom-recovery-setup.service" in apply_desktop, "venom-apply-desktop does not copy the recovery files into the installed system"
 assert {"timeshift", "cronie"} <= set(iso_packages), "Live ISO is missing Timeshift or cronie"
 assert "fastfetch" in iso_packages, "Live ISO is missing fastfetch"
@@ -302,16 +429,58 @@ assert "grub-btrfs-git" in build_script, "grub-btrfs-git must be installed into 
 # Config + V logo copied from the Venom stable branch; fastfetch is an
 # official Arch package. The config must reach the installed user's home,
 # so venom-pacstrap and venom-apply-desktop copy .config/fastfetch too.
-ff_config = root / "arch/airootfs/etc/skel/.config/fastfetch/config.jsonc"
-ff_logo = root / "arch/airootfs/etc/skel/.config/fastfetch/logo.txt"
+ff_config = root / "airootfs/etc/skel/.config/fastfetch/config.jsonc"
+ff_logo = root / "airootfs/etc/skel/.config/fastfetch/logo.txt"
 assert ff_config.exists() and ff_logo.exists(), "Fastfetch config or logo is missing from /etc/skel"
 assert "#2588ff" in ff_config.read_text(), "Fastfetch theme colour (Venom blue #2588ff) is missing"
 assert "fastfetch" in apply_desktop, "venom-apply-desktop does not copy .config/fastfetch into the installed system"
 assert ".config/fastfetch" in pacstrap_script, "venom-pacstrap does not seed .config/fastfetch into the target /etc/skel"
 
+# --- Venom store (Shelly): dark with Venom blue accents ---
+# Shelly 3.4.2 ships its own "Pearl" theme: by default it renders its
+# own purple-accented dark palette and ignores the desktop GTK theme.
+# The Venom look comes from its "system" theme mode (settings.json),
+# which reads the desktop palette — including the Venom blue accent
+# from the user's gtk-4.0/gtk.css. The settings file is tolerant JSON:
+# a partial file loads fine and everything else keeps Shelly's
+# defaults, so a two-field file is enough.
+shelly_settings = root / "airootfs/etc/skel/.config/shelly/settings.json"
+assert shelly_settings.exists(), "Shelly settings are missing from /etc/skel"
+import json as _json
+shelly_cfg = _json.loads(shelly_settings.read_text(encoding="utf-8"))
+assert shelly_cfg.get("ThemeMode") == "system", "Shelly must run in system theme mode for the Venom look"
+gtk_css = root / "airootfs/etc/skel/.config/gtk-4.0/gtk.css"
+assert gtk_css.exists(), "Venom GTK4 accent override is missing from /etc/skel"
+assert "accent_bg_color #2588ff" in gtk_css.read_text(encoding="utf-8"), "GTK4 accent must be Venom blue #2588ff"
+assert ".config/shelly" in pacstrap_script, "venom-pacstrap must seed .config/shelly into the target /etc/skel"
+assert ".config/shelly" in apply_desktop, "venom-apply-desktop must copy .config/shelly into the installed system"
+
+# --- Loja Venom: the store is called "Loja Venom", not "Shelly" ---
+# Shelly is the engine (package and binary stay "shelly"), but the user
+# only ever sees "Loja Venom": its own launcher, the Venom snake icon,
+# and Shelly's own menu entry hidden.
+loja_desktop = root / "airootfs/usr/share/applications/loja-venom.desktop"
+assert loja_desktop.exists(), "Loja Venom launcher is missing"
+loja_text = loja_desktop.read_text(encoding="utf-8")
+assert "Name=Loja Venom" in loja_text, "Store launcher must be named Loja Venom"
+assert "Name=Shelly" not in loja_text, "Store launcher must not be named Shelly"
+assert "Exec=/usr/bin/shelly-ui" in loja_text, "Loja Venom must launch Shelly's GUI binary shelly-ui (not the shelly CLI)"
+assert "Icon=venom" in loja_text, "Loja Venom launcher must use the Venom icon"
+assert "pamac" not in loja_text.lower(), "Loja Venom launcher must not mention Pamac"
+shelly_override = root / "airootfs/usr/share/applications/com.shellyorg.shelly.desktop"
+assert shelly_override.exists(), "Shelly menu-entry override is missing"
+shelly_override_text = shelly_override.read_text(encoding="utf-8")
+assert "NoDisplay=true" in shelly_override_text, "Shelly's own menu entry must be hidden (NoDisplay=true)"
+assert "Exec=/usr/bin/shelly-ui" in shelly_override_text, "Shelly override must keep launching shelly-ui"
+assert "usr/share/applications/loja-venom.desktop" in pacstrap_script, "venom-pacstrap must copy the Loja Venom launcher into the installed system"
+assert "usr/share/applications/com.shellyorg.shelly.desktop" in pacstrap_script, "venom-pacstrap must copy the Shelly menu-entry override into the installed system"
+assert "usr/share/icons/hicolor/256x256/apps/venom.png" in pacstrap_script, "venom-pacstrap must copy the Venom icon into the installed system"
+assert "venom-icon.png" in build_script and "hicolor/256x256/apps/venom.png" in build_script, "build-iso.sh must generate the Venom icon from the branding PNG (no binary in the profile)"
+assert not (root / "airootfs/usr/share/icons/hicolor/256x256/apps/venom.png").exists(), "Venom icon must be generated at build time, not stored as a binary (the GitHub push cannot carry binaries)"
+
 # --- Venom XFCE bottom bar, desktop icons and Thunar actions (skel) ---
 # Authored fresh for Venom; no BigCommunity files were copied.
-panel_path = root / "arch/airootfs/etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml"
+panel_path = root / "airootfs/etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml"
 assert panel_path.exists(), "Venom XFCE panel config is missing"
 panel = panel_path.read_text(encoding="utf-8")
 assert 'value="p=8' in panel, "Panel must be at the bottom (p=8)"
@@ -320,7 +489,8 @@ assert '<property name="length" type="uint" value="100"/>' in panel, "Panel must
 for plugin in ("whiskermenu", "docklike", "launcher", "separator", "notification-plugin", "systray", "pulseaudio", "power-manager-plugin", "clipman", "clock", "showdesktop"):
     assert f'value="{plugin}"' in panel, f"Panel is missing plugin {plugin}"
 assert 'value="%R"' in panel, "Clock must use 24h format (%R)"
-assert "com.shellyorg.shelly.desktop" in panel, "Whisker favorites must include Shelly (com.shellyorg.shelly.desktop), not Pamac"
+assert "loja-venom.desktop" in panel, "Whisker favorites must include Loja Venom (loja-venom.desktop), not Pamac"
+assert "com.shellyorg.shelly.desktop" not in panel, "Whisker favorites must not include Shelly's own desktop file (the store is Loja Venom)"
 assert "ferdium.desktop" in panel, "Whisker favorites must include Ferdium (WhatsApp and other chats)"
 # Organized Whisker menu (not the jumbled defaults): fixed size, one clean
 # line per favorite, no "Recently Used" page, search top / categories left /
@@ -339,20 +509,20 @@ for prop in ("launcher-show-description", "hover-switch-category", "favorites-in
              "position-profile-alternate", "stay-on-focus-out",
              "show-command-switchuser", "show-command-restart"):
     assert f'<property name="{prop}" type="bool" value="false"/>' in panel, f"Whisker menu must set {prop}=false"
-docklike = (root / "arch/airootfs/etc/skel/.config/xfce4/panel/docklike-2.rc").read_text()
+docklike = (root / "airootfs/etc/skel/.config/xfce4/panel/docklike-2.rc").read_text()
 assert "ferdium" in docklike, "Docklike Taskbar must pin Ferdium"
-assert 'value="shelly.desktop"' not in panel, "Whisker favorites must use the real Shelly desktop file com.shellyorg.shelly.desktop, not shelly.desktop"
+assert 'value="shelly.desktop"' not in panel, "Whisker favorites must use the Loja Venom desktop file loja-venom.desktop, not shelly.desktop"
 assert "pamac" not in panel.lower(), "Whisker favorites must not include Pamac"
 for forbidden in ("brave", "ashyterm", "plank", "comm-menu", "forja", "bigcommunity", "big-comm"):
     assert forbidden not in panel.lower(), f"Panel config must not contain {forbidden}"
 
-docklike_path = root / "arch/airootfs/etc/skel/.config/xfce4/panel/docklike-2.rc"
+docklike_path = root / "airootfs/etc/skel/.config/xfce4/panel/docklike-2.rc"
 assert docklike_path.exists(), "Docklike pinned-apps config is missing"
 docklike = docklike_path.read_text(encoding="utf-8")
 assert "pinned=thunar;firefox;xfce4-terminal" in docklike, "Docklike must pin thunar;firefox;xfce4-terminal"
 assert "brave" not in docklike and "ashyterm" not in docklike, "Docklike must not pin Brave or ashyterm"
 
-desktop_path = root / "arch/airootfs/etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-desktop.xml"
+desktop_path = root / "airootfs/etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-desktop.xml"
 assert desktop_path.exists(), "Venom desktop-icons config is missing"
 desktop = desktop_path.read_text(encoding="utf-8")
 assert 'name="show-home" type="bool" value="true"' in desktop, "Desktop must show the Home icon"
@@ -360,16 +530,12 @@ assert 'name="show-trash" type="bool" value="true"' in desktop, "Desktop must sh
 assert "venom" in desktop.lower(), "Desktop config must use Venom branding"
 assert "forja" not in desktop.lower(), "Desktop config must not contain the old distro name"
 
-uca_path = root / "arch/airootfs/etc/skel/.config/Thunar/uca.xml"
+uca_path = root / "airootfs/etc/skel/.config/Thunar/uca.xml"
 assert uca_path.exists(), "Thunar custom actions are missing"
 uca = uca_path.read_text(encoding="utf-8")
 assert "xfce4-terminal --working-directory=%f" in uca, "Thunar must offer Open Terminal Here with xfce4-terminal"
 assert "sudo thunar %f" in uca, "Thunar must offer Open as root with sudo thunar"
 assert "ashyterm" not in uca and "mystiq" not in uca, "Thunar actions must not need BigCommunity-only apps"
-
-# The live-user setup must copy the skel panel/desktop/Thunar config.
-assert "xfce4-panel.xml" in build_script and "docklike-2.rc" in build_script and "xfce4-desktop.xml" in build_script and "uca.xml" in build_script, "build-iso.sh must copy the skel panel/desktop/Thunar config to the live user"
-assert "xfce4" in customize and "Thunar" in customize, "customize_airootfs.sh must copy the skel XFCE/Thunar config to an existing live user"
 
 # --- Calamares, checked explicitly (not assumed from the old project) ---
 displaymanager = yaml.safe_load((modules_dir / "displaymanager.conf").read_text())
@@ -400,7 +566,7 @@ assert venom_desktop.get("dontChroot") is True, "venom-desktop must run from the
 venom_desktop_cmds = [step.get("command", "") for step in venom_desktop.get("script", [])]
 assert any('/usr/local/bin/venom-apply-desktop' in cmd and '"${ROOT}"' in cmd for cmd in venom_desktop_cmds), "venom-desktop must call venom-apply-desktop with ${ROOT}"
 
-apply_path = root / "arch/airootfs/usr/local/bin/venom-apply-desktop"
+apply_path = root / "airootfs/usr/local/bin/venom-apply-desktop"
 assert apply_path.exists(), "venom-apply-desktop script is missing from the live airootfs"
 apply_script = apply_path.read_text(encoding="utf-8")
 assert ".config/xfce4" in apply_script and ".config/Thunar" in apply_script and ".config/gtk-3.0" in apply_script, "venom-apply-desktop must copy the XFCE, Thunar and GTK skel config"
@@ -409,11 +575,10 @@ assert "uid < 1000" in apply_script, "venom-apply-desktop must only apply the de
 assert "chown -R" in apply_script, "venom-apply-desktop must fix ownership of the copied config"
 assert "/etc/skel" in apply_script, "venom-apply-desktop must seed the target's /etc/skel as a fallback"
 
-# There is only one settings.conf now (calamares/settings.conf); the old
-# duplicate at arch/airootfs/etc/calamares/settings.conf was removed Dec 5,
-# 2026 — build-iso.sh installs the repo copy into the ISO, so the duplicate
-# was dead weight that could drift.
-assert not (root / "arch/airootfs/etc/calamares/settings.conf").exists(), "Duplicate airootfs Calamares settings.conf must stay removed"
+# There is only one settings.conf (calamares/settings.conf); the old
+# duplicate at airootfs/etc/calamares/settings.conf must stay gone —
+# build-iso.sh installs the repo copy into the ISO at build time.
+assert not (root / "airootfs/etc/calamares/settings.conf").exists(), "Duplicate airootfs Calamares settings.conf must stay removed"
 
 # --- Calamares branding: Venom OS logo (from Carlos's installer screenshot) ---
 branding_path = root / "calamares/branding/venom/branding.desc"
@@ -443,8 +608,7 @@ assert "productWallpaper" not in branding, "Branding must not reference a wallpa
 assert "calamares/branding" in build_script, "build-iso.sh must copy the Calamares branding into the live ISO"
 
 # The new script must be executable in the ISO image.
-profiledef = (root / "arch/profiledef.sh").read_text()
-assert '["/usr/local/bin/venom-apply-desktop"]="0:0:755"' in profiledef, "profiledef must mark venom-apply-desktop executable"
+assert '["/usr/local/bin/venom-apply-desktop"]="0:0:755"' in profiledef_text, "profiledef must mark venom-apply-desktop executable"
 
 # --- 24-hour download link: both delivery paths must expire in 24h ---
 # GitHub artifact (retention-days: 1) and the public bashupload link
@@ -460,8 +624,9 @@ assert "--retry" in build_workflow and "--max-time" in build_workflow, "Public l
 
 print("Package, XFCE, Firefox, Shelly, Calamares configuration and AUR repository checks passed.")
 PY
-bash -n arch/airootfs/usr/local/bin/venom-pacstrap
-bash -n arch/airootfs/usr/local/bin/venom-apply-desktop
-bash -n arch/airootfs/root/customize_airootfs.sh
+bash -n profiledef.sh airootfs/root/customize_airootfs.sh
 bash -n scripts/build-aur-packages.sh
 bash -n scripts/build-iso.sh
+bash -n scripts/check-calamares.sh
+bash -n airootfs/usr/local/bin/venom-pacstrap
+bash -n airootfs/usr/local/bin/venom-apply-desktop
