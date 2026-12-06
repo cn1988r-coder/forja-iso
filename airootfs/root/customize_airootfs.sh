@@ -17,6 +17,13 @@ if ! id -u liveuser >/dev/null 2>&1; then
   useradd -m -G wheel,network,audio,video,storage -s /bin/bash liveuser
   passwd -d liveuser
 fi
+# LightDM autologin (live only): /etc/pam.d/lightdm-autologin requires the
+# user to be in the `autologin` group, and the group does not exist by
+# default — without it autologin fails with "Authentication token
+# manipulation error" and the live system stops at the greeter instead of
+# reaching the desktop (proven in the QEMU test of build #116).
+getent group autologin >/dev/null || groupadd -r autologin
+usermod -aG autologin liveuser
 
 echo "%wheel ALL=(ALL:ALL) NOPASSWD: ALL" > /etc/sudoers.d/99-wheel-nopasswd
 chmod 0440 /etc/sudoers.d/99-wheel-nopasswd
