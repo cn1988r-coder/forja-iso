@@ -16,6 +16,8 @@ os-prober
 sudo
 networkmanager
 network-manager-applet
+wpa_supplicant
+wireless-regdb
 accountsservice
 xfce4-panel
 xfwm4
