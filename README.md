@@ -6,13 +6,12 @@ always the LTS kernel, installer is upstream Calamares, store is Shelly
 `profiledef.sh`, `packages.x86_64`, `pacman.conf`, `airootfs/`,
 `syslinux/`, `efiboot/`, `calamares/`, `scripts/`.
 
-The layout derives from the EndeavourOS-ISO project (its flat archiso
-profile structure); the build itself uses plain upstream archiso
-(`mkarchiso` from the `archiso` package) with mkinitcpio and
-`linux-lts` — no forked mkarchiso, no dracut, no third-party
-repository, and nothing from that project's branding, welcome app,
-tools or installer configuration is included. Only Venom OS identity
-appears anywhere in the ISO.
+The layout is a flat archiso profile structure; the build itself uses
+plain upstream archiso (`mkarchiso` from the `archiso` package) with
+mkinitcpio and `linux-lts` — no forked mkarchiso, no dracut, no
+third-party repository. Only Venom OS identity appears anywhere in
+the ISO: the base distribution is only a build base, and nothing of
+it is identified, branded or credited in the system.
 
 ## Hard rules
 
@@ -23,7 +22,7 @@ appears anywhere in the ISO.
   every pacman.conf. Syslinux and systemd-boot entries boot
   `vmlinuz-linux-lts` / `initramfs-linux-lts.img`.
 - **XFCE only**: bottom panel (Whisker Menu + Docklike Taskbar),
-  Materia-dark + Papirus-Dark + Bibata-Modern-Classic, Noto Sans.
+  Materia-dark + Venom icons (blue tray icons) + Bibata-Modern-Classic, Noto Sans.
 - **Apps only**: Firefox, Shelly (as "Loja Venom"), Timeshift,
   Ferdium. No LibreOffice, no Pamac, no Snap — Flatpak yes.
 - **Installer installs Venom only**: Calamares runs
@@ -31,7 +30,9 @@ appears anywhere in the ISO.
   manifest; the locks in `venom-pacstrap` and `venom-apply-desktop`
   refuse to install a bare system or a stock-looking desktop.
   `scripts/check-calamares.sh` asserts all of this, including that
-  no Endeavour reference exists anywhere in the profile.
+  no branding, package, repository or configuration from the base
+  distribution reaches the live or the installed system (the base
+  stays only a base, never identified).
 - **System updates are Arch-only** (`pacman -Syu`); Venom apps update
   through the separate terminal commands `venom` / `venom-update` /
   `venom-install` (see `airootfs/etc/pacman-venom.conf`).
@@ -56,12 +57,10 @@ bashupload with 24h expiry).
 
 ## Known gaps
 
-- **No wallpaper file yet.** The boot menu (syslinux), GRUB and the
-  live desktop use plain dark colours instead of a branded image.
-  Nothing references a wallpaper that does not exist; when a Venom
-  wallpaper is supplied, wire it into `syslinux/archiso_head.cfg`
-  (`MENU BACKGROUND`), the GRUB config in `venom-pacstrap`, and
-  Calamares branding (`productWallpaper`).
+- **Wallpaper**: the Venom wallpaper (black background, blue snake
+  face) is integrated — desktop background in the live and installed
+  system; the boot menu (syslinux) and GRUB still use plain dark
+  colours (no branded boot image yet).
 - **Boot path is the same as the old Arch ISO** (syslinux BIOS flow),
   so this re-base alone does not prove the VM boot failure fixed —
   the ISO still needs a real boot test (QEMU/VM) before it can be
