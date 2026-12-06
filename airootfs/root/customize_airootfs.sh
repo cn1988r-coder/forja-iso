@@ -9,6 +9,7 @@ set -euo pipefail
 systemctl enable NetworkManager.service
 systemctl enable bluetooth.service
 systemctl enable lightdm.service
+systemctl enable pacman-init.service
 systemctl set-default graphical.target
 
 # Garante usuario live sem senha para rodar o Calamares
