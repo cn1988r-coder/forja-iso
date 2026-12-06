@@ -530,6 +530,11 @@ assert '<property name="length" type="uint" value="100"/>' in panel, "Panel must
 for plugin in ("whiskermenu", "docklike", "launcher", "separator", "notification-plugin", "systray", "pulseaudio", "power-manager-plugin", "clipman", "clock", "showdesktop"):
     assert f'value="{plugin}"' in panel, f"Panel is missing plugin {plugin}"
 assert 'value="%R"' in panel, "Clock must use 24h format (%R)"
+# Big Linux icon spacing: systray icons 22px (square + symbolic) in the
+# 40px bar, so the tray never crowds the dock icons.
+assert '<property name="icon-size" type="int" value="22"/>' in panel, "Systray icons must be 22px (Big Linux spacing)"
+assert '<property name="square-icons" type="bool" value="true"/>' in panel, "Systray icons must be square"
+assert '<property name="symbolic-icons" type="bool" value="true"/>' in panel, "Systray icons must be symbolic"
 assert "loja-venom.desktop" in panel, "Whisker favorites must include Loja Venom (loja-venom.desktop), not Pamac"
 assert "com.shellyorg.shelly.desktop" not in panel, "Whisker favorites must not include Shelly's own desktop file (the store is Loja Venom)"
 assert "ferdium.desktop" in panel, "Whisker favorites must include Ferdium (WhatsApp and other chats)"
@@ -545,19 +550,20 @@ shelly_override = root / "airootfs/usr/share/applications/com.shellyorg.shelly.d
 assert not shelly_override.exists(), "Shelly menu-entry override must NOT ship as a static airootfs file (it breaks pacstrap; hide it in customize_airootfs.sh instead)"
 assert "com.shellyorg.shelly.desktop" in customize_text, "customize_airootfs.sh must hide Shelly's own menu entry"
 assert "NoDisplay=true" in customize_text, "Shelly's own menu entry must be hidden (NoDisplay=true) in customize_airootfs.sh"
-# line per favorite, no "Recently Used" page, search top / categories left /
+# line per favorite, no "Recently Used" page, search top / categories right /
 # commands bottom, categories sorted, no hover-switching.
-for prop, val in (("menu-width", "640"), ("menu-height", "590"), ("menu-opacity", "100"),
+for prop, val in (("menu-width", "980"), ("menu-height", "650"), ("menu-opacity", "100"),
                   ("recent-items-max", "0"), ("view-mode", "1"), ("default-category", "0"),
-                  ("launcher-icon-size", "3"), ("category-icon-size", "1")):
+                  ("launcher-icon-size", "3"), ("category-icon-size", "0")):
     assert f'<property name="{prop}" type="int" value="{val}"/>' in panel, f"Whisker menu must set {prop}={val}"
 for prop in ("launcher-show-name", "category-show-name", "sort-categories",
              "show-command-settings", "show-command-lockscreen", "show-command-logout",
-             "show-command-shutdown", "show-button-icon"):
+             "show-command-shutdown", "show-button-icon",
+             "position-categories-alternate"):
     assert f'<property name="{prop}" type="bool" value="true"/>' in panel, f"Whisker menu must set {prop}=true"
 for prop in ("launcher-show-description", "hover-switch-category", "favorites-in-recent",
              "position-search-alternate", "position-commands-alternate",
-             "position-categories-alternate", "position-categories-horizontal",
+             "position-categories-horizontal",
              "position-profile-alternate", "stay-on-focus-out",
              "show-command-switchuser", "show-command-restart"):
     assert f'<property name="{prop}" type="bool" value="false"/>' in panel, f"Whisker menu must set {prop}=false"
@@ -573,6 +579,8 @@ assert docklike_path.exists(), "Docklike pinned-apps config is missing"
 docklike = docklike_path.read_text(encoding="utf-8")
 assert "pinned=thunar;firefox;xfce4-terminal" in docklike, "Docklike must pin thunar;firefox;xfce4-terminal"
 assert "brave" not in docklike and "ashyterm" not in docklike, "Docklike must not pin Brave or ashyterm"
+assert "forceIconSize=false" in docklike, "Docklike must not force a fixed icon size (icons scale with the 40px panel, like Big Linux)"
+assert "showPreviews=true" in docklike, "Docklike must show window previews on hover"
 
 desktop_path = root / "airootfs/etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-desktop.xml"
 assert desktop_path.exists(), "Venom desktop-icons config is missing"
