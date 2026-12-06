@@ -118,6 +118,22 @@ assert "bootmodes=('bios.syslinux' 'uefi.systemd-boot')" in profiledef_text, "pr
 assert "'-comp' 'zstd'" in profiledef_text, "profiledef must compress the live image with zstd"
 for _perm in ('["/etc/shadow"]="0:0:400"', '["/etc/gshadow"]="0:0:400"', '["/root"]="0:0:750"', '["/etc/sudoers.d"]="0:0:750"', '["/root/customize_airootfs.sh"]="0:0:755"'):
     assert _perm in profiledef_text, f"profiledef is missing file permission {_perm}"
+# --- Live boot: the initramfs must carry the archiso hooks, or the ISO drops to
+# emergency mode ("You are in emergency mode") because nothing can mount the live
+# system. mkarchiso copies airootfs BEFORE pacstrap installs the kernel, so this
+# drop-in is what makes the kernel's mkinitcpio include the archiso hooks.
+# (Run #110 booted into emergency mode exactly because this file was missing.)
+_archiso_conf = root / "airootfs/etc/mkinitcpio.conf.d/archiso.conf"
+assert _archiso_conf.exists(), "Live airootfs is missing etc/mkinitcpio.conf.d/archiso.conf (initramfs would have no archiso hook)"
+_archiso_conf_text = _archiso_conf.read_text()
+assert "archiso" in _archiso_conf_text and "archiso_loop_mnt" in _archiso_conf_text, "archiso.conf HOOKS must include archiso and archiso_loop_mnt"
+# The live root account must be unlocked (stock archiso behaviour), otherwise the
+# emergency shell cannot open a console ("Cannot open access to console, the root
+# account is locked"). The installed system's shadow is written by Calamares, so
+# this only affects the live session.
+_shadow = root / "airootfs/etc/shadow"
+assert _shadow.exists(), "Live airootfs is missing etc/shadow (live root would be locked)"
+assert _shadow.read_text().splitlines()[0].startswith("root::"), "Live etc/shadow must have root unlocked (empty password field)"
 
 # --- Boot: syslinux + systemd-boot entries must boot the LTS kernel ---
 syslinux_dir = root / "syslinux"
