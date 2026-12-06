@@ -25,6 +25,27 @@ fi
 getent group autologin >/dev/null || groupadd -r autologin
 usermod -aG autologin liveuser
 
+# Venom scripts must be executable in the live ISO. Git stores every file
+# as 0644 (the web UI cannot set the executable bit), and mkarchiso copies
+# airootfs with those modes — so without this, Calamares cannot run
+# venom-pacstrap / venom-apply-desktop (shellprocess execs them directly,
+# no shell), venom-os-release is skipped by its [[ -x ]] guard, and the
+# Sobre app cannot launch from its icon. Fix it at build time, here:
+# chmod the Venom commands in the live system. The installed system is
+# safe either way — venom-pacstrap copies them with install -m 0755.
+chmod 0755 /usr/local/bin/venom /usr/local/bin/venom-* || true
+
+# Clipman panel plugin: the panel looks the plugin up by .desktop
+# filename, and the package ships xfce4-clipman-plugin.desktop, not
+# clipman.desktop — so plugin-9 ("clipman") never loads and the panel
+# shows the "(null)" error. Copy the package file to the name the panel
+# expects (build-time copy: always matches the installed package, no
+# static file to drift). venom-pacstrap copies it into the installed
+# system from here.
+if [[ -f /usr/share/xfce4/panel/plugins/xfce4-clipman-plugin.desktop ]]; then
+  cp /usr/share/xfce4/panel/plugins/xfce4-clipman-plugin.desktop /usr/share/xfce4/panel/plugins/clipman.desktop
+fi
+
 echo "%wheel ALL=(ALL:ALL) NOPASSWD: ALL" > /etc/sudoers.d/99-wheel-nopasswd
 chmod 0440 /etc/sudoers.d/99-wheel-nopasswd
 
@@ -49,7 +70,100 @@ if command -v papirus-folders >/dev/null 2>&1; then
   papirus-folders -C blue --theme Papirus-Dark || true
 fi
 
-# XFCE / GTK defaults for the live user (Materia-dark, Papirus-Dark, Noto Sans).
+# Venom icon-theme overlay (blue tray icons): generate it at build time
+# from the installed theme files instead of shipping 82 static SVGs
+# (83 files through the GitHub web UI is not viable, and the overlay is
+# DERIVED anyway). The tray icons are the BigCommunity theme's icons
+# (Papirus-Dark's 22x22 symbolic sets, copied verbatim into
+# bigicons-papient-dark at package build time) recolored to Venom blue
+# #2588ff, so the bar is Venom's own look, not a copy of Big Linux
+# (Carlos chose the BLUE version, Dec 6, 2026). Everything else falls
+# through to bigicons-papient-dark (then Papirus-Dark).
+# Sources are present here because customize runs after pacstrap installs
+# the live packages (papirus-icon-theme, bigicons-papient,
+# xfce4-clipman-plugin). Idempotent: re-running copies the originals
+# again and recolors them, so the result is the same every time.
+# A single missing source file only warns; a missing source dir fails
+# the build loudly (the theme would be silently broken otherwise).
+_venom_status_src=/usr/share/icons/Papirus-Dark/22x22/symbolic/status
+_venom_apps_src=/usr/share/icons/hicolor/16x16/apps
+_venom_devices_src=/usr/share/icons/Papirus-Dark/16x16/devices
+for _venom_dir in "$_venom_status_src" "$_venom_apps_src" "$_venom_devices_src"; do
+  if [[ ! -d $_venom_dir ]]; then
+    echo "ERROR: Venom overlay source dir is missing: $_venom_dir" >&2
+    exit 1
+  fi
+done
+install -d /usr/share/icons/venom/22x22/symbolic/status /usr/share/icons/venom/16x16/apps /usr/share/icons/venom/16x16/devices
+shopt -s nullglob
+_venom_copied=0
+# Papirus symbolic files use a 5-color stylesheet (#dfdfdf light gray,
+# #4285f4 blue, #ff9800 orange, #4caf50 green, #f44336 red); replace all
+# five with Venom blue. Dark details (#444444/#000000) are left alone.
+for _venom_src in "$_venom_status_src"/notification*.svg \
+                 "$_venom_status_src"/audio-volume*.svg \
+                 "$_venom_status_src"/battery*.svg; do
+  sed -e 's/#dfdfdf/#2588ff/g' -e 's/#4285f4/#2588ff/g' \
+      -e 's/#ff9800/#2588ff/g' -e 's/#4caf50/#2588ff/g' \
+      -e 's/#f44336/#2588ff/g' "$_venom_src" \
+    > "/usr/share/icons/venom/22x22/symbolic/status/$(basename "$_venom_src")"
+  _venom_copied=$((_venom_copied + 1))
+done
+# clipman-symbolic is an Inkscape-authored hicolor icon: only its light
+# fill (#bebebe) becomes Venom blue; its dark lines stay dark.
+if [[ -f $_venom_apps_src/clipman-symbolic.svg ]]; then
+  sed -e 's/#bebebe/#2588ff/g' "$_venom_apps_src/clipman-symbolic.svg" \
+    > /usr/share/icons/venom/16x16/apps/clipman-symbolic.svg
+  _venom_copied=$((_venom_copied + 1))
+else
+  echo "Warning: Venom overlay is missing tray icon: 16x16/apps/clipman-symbolic.svg" >&2
+fi
+if [[ -f $_venom_devices_src/input-keyboard.svg ]]; then
+  sed -e 's/#dfdfdf/#2588ff/g' -e 's/#4285f4/#2588ff/g' \
+      -e 's/#ff9800/#2588ff/g' -e 's/#4caf50/#2588ff/g' \
+      -e 's/#f44336/#2588ff/g' "$_venom_devices_src/input-keyboard.svg" \
+    > /usr/share/icons/venom/16x16/devices/input-keyboard.svg
+  _venom_copied=$((_venom_copied + 1))
+else
+  echo "Warning: Venom overlay is missing tray icon: 16x16/devices/input-keyboard.svg" >&2
+fi
+shopt -u nullglob
+if [[ $_venom_copied -eq 0 ]]; then
+  echo "ERROR: Venom overlay generated 0 tray icons, aborting" >&2
+  exit 1
+elif [[ $_venom_copied -ne 82 ]]; then
+  echo "Warning: Venom overlay generated $_venom_copied of 82 tray icons (expected 82)" >&2
+fi
+cat > /usr/share/icons/venom/index.theme <<'VENOM_THEME'
+[Icon Theme]
+Name=Venom
+Comment=Venom OS icon theme
+Inherits=bigicons-papient-dark
+Directories=22x22/symbolic/status,16x16/apps,16x16/devices
+
+# Venom differentiation (Carlos, Dec 6, 2026): the tray icons are the
+# BigCommunity theme's icons recolored to Venom blue #2588ff, so the
+# bar is Venom's own look, not a copy of Big Linux. Everything else
+# falls through to bigicons-papient-dark (then Papirus-Dark).
+
+[22x22/symbolic/status]
+Context=Status
+Size=22
+Type=Fixed
+
+[16x16/apps]
+Context=Applications
+Size=16
+Type=Fixed
+
+[16x16/devices]
+Context=Devices
+Size=16
+Type=Fixed
+VENOM_THEME
+unset _venom_status_src _venom_apps_src _venom_devices_src _venom_dir _venom_src _venom_copied
+
+# XFCE / GTK defaults for the live user (Materia-dark, venom, Noto Sans).
 # No old-desktop tune script: XFCE reads GTK settings and xfconf.
 # The bottom-bar panel (xfce4-panel.xml + docklike-2.rc), desktop icons
 # (xfce4-desktop.xml) and Thunar actions (uca.xml) ship as static files
@@ -65,7 +179,7 @@ cp -a /etc/skel/.config/Thunar/uca.xml /home/liveuser/.config/Thunar/uca.xml
 cat > /etc/skel/.config/gtk-3.0/settings.ini <<'GTKINI'
 [Settings]
 gtk-theme-name=Materia-dark
-gtk-icon-theme-name=Papirus-Dark
+gtk-icon-theme-name=venom
 gtk-cursor-theme-name=Bibata-Modern-Classic
 gtk-cursor-theme-size=24
 gtk-font-name=Noto Sans 10
@@ -78,7 +192,7 @@ cp /etc/skel/.config/gtk-3.0/settings.ini /home/liveuser/.config/gtk-3.0/setting
 cat > /etc/skel/.config/gtk-4.0/settings.ini <<'GTKINI'
 [Settings]
 gtk-theme-name=Materia-dark
-gtk-icon-theme-name=Papirus-Dark
+gtk-icon-theme-name=venom
 gtk-cursor-theme-name=Bibata-Modern-Classic
 gtk-cursor-theme-size=24
 gtk-font-name=Noto Sans 10
@@ -99,11 +213,11 @@ cat > /etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xsettings.xml <<'XSETTI
 <channel name="xsettings" version="1.0">
   <property name="Net" type="empty">
     <property name="ThemeName" type="string" value="Materia-dark"/>
-    <property name="IconThemeName" type="string" value="Papirus-Dark"/>
+    <property name="IconThemeName" type="string" value="venom"/>
   </property>
   <property name="Gtk" type="empty">
     <property name="ThemeName" type="string" value="Materia-dark"/>
-    <property name="IconThemeName" type="string" value="Papirus-Dark"/>
+    <property name="IconThemeName" type="string" value="venom"/>
     <property name="FontName" type="string" value="Noto Sans 10"/>
     <property name="CursorThemeName" type="string" value="Bibata-Modern-Classic"/>
     <property name="CursorThemeSize" type="int" value="24"/>
@@ -162,5 +276,20 @@ if [[ -f $shelly_desktop ]]; then
     sed -i 's/^NoDisplay=.*/NoDisplay=true/' "$shelly_desktop"
   else
     printf '%s\n' 'NoDisplay=true' >> "$shelly_desktop"
+  fi
+fi
+
+# Hide the generic XFCE "About" menu entry: the system monitor/information
+# is "Sobre o Venom OS", not "Sobre o Xfce" (Carlos, Dec 6, 2026: the
+# Venom monitor goes in place of the XFCE one). Same mechanism as the
+# Shelly hide above — never a static file in airootfs (that broke the
+# build in run #107); set NoDisplay=true on the package file at build
+# time. venom-pacstrap does the same for the installed system.
+about_desktop=/usr/share/applications/xfce4-about.desktop
+if [[ -f $about_desktop ]]; then
+  if grep -q '^NoDisplay=' "$about_desktop"; then
+    sed -i 's/^NoDisplay=.*/NoDisplay=true/' "$about_desktop"
+  else
+    printf '%s\n' 'NoDisplay=true' >> "$about_desktop"
   fi
 fi
