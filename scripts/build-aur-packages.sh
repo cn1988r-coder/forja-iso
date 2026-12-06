@@ -50,3 +50,17 @@ build_aur ckbcomp
 # and AppImage support. It is not in the official Arch repositories, so it
 # is built here from the AUR package `shelly` (source: Seafoam-Labs/Shelly-ALPM).
 build_aur shelly
+
+# bigicons-papient: BigCommunity's icon theme. The dark variant
+# (bigicons-papient-dark, gray-toned monochrome Papirus-based icons) is
+# what their tray/bar look comes from, and Carlos approved installing it
+# (Dec 6, 2026). It is NOT in the AUR (AUR RPC type=info returns
+# resultcount 0), so build_aur cannot fetch it: build it from BigLinux's
+# own PKGBUILD instead (GitLab biglinux/bigicons-papient, pkgbuild/PKGBUILD
+# — verified 2026-12-06; depends on papirus-icon-theme, arch any, GPL3).
+# The PKGBUILD's source is the GitHub repo biglinux/bigicons-papient,
+# which ships the themes under usr/share/icons/; the version is
+# date-based (pkgver=$(date +%y.%m.%d), pkgrel=$(date +%H%M)), so there
+# is no fixed upstream version to pin.
+su - aurbuilder -c "cd /tmp/aurbuild && git clone --depth 1 https://gitlab.bigib.org/biglinux/bigicons-papient.git bigicons-papient-pkgbuild && cd bigicons-papient-pkgbuild/pkgbuild && makepkg --syncdeps --noconfirm"
+find "/tmp/aurbuild/bigicons-papient-pkgbuild/pkgbuild" -maxdepth 1 -name '*.pkg.tar.zst' -exec cp {} /repo/ \;
