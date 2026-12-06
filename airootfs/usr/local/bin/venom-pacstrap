@@ -39,7 +39,19 @@ for required in base linux-lts xfce4-panel firefox shelly lightdm grub timeshift
 done
 
 echo "Installing Venom OS packages into $target_root"
+# Pacman keyring for the target: `pacstrap -K` only runs `pacman-key --init`
+# (empty keyring, just the local master key), so signature checks would depend
+# on downloading every packager key from a keyserver at install time — and
+# fail outright where the keyserver is unreachable. Populate the target
+# keyring from the live system's archlinux-keyring first (works offline).
+mkdir -p "$target_root/etc/pacman.d/gnupg"
+pacman-key --gpgdir "$target_root/etc/pacman.d/gnupg" --init
+pacman-key --gpgdir "$target_root/etc/pacman.d/gnupg" --populate archlinux
 pacstrap -K -C /etc/pacman.conf "$target_root" "${packages[@]}"
+
+# Live hostname for the installed system (Calamares has no hostname step).
+install -d "$target_root/etc"
+echo "venom" > "$target_root/etc/hostname"
 
 # Venom desktop for the installed system — step 1 of 2 (primary mechanism).
 # pacstrap installs packages only; it does NOT copy the live ISO's /etc/skel,
