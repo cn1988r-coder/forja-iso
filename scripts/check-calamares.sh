@@ -116,8 +116,11 @@ assert 'iso_publisher="Venom OS"' in profiledef_text, "profiledef iso_publisher 
 assert 'iso_application="Venom OS Live ISO"' in profiledef_text, "profiledef iso_application must be Venom OS Live ISO"
 assert "bootmodes=('bios.syslinux' 'uefi.systemd-boot')" in profiledef_text, "profiledef must boot BIOS (syslinux) and UEFI (systemd-boot)"
 assert "'-comp' 'zstd'" in profiledef_text, "profiledef must compress the live image with zstd"
-for _perm in ('["/etc/shadow"]="0:0:400"', '["/etc/gshadow"]="0:0:400"', '["/root"]="0:0:750"', '["/etc/sudoers.d"]="0:0:750"', '["/root/customize_airootfs.sh"]="0:0:755"'):
+for _perm in ('["/etc/shadow"]="0:0:400"', '["/root"]="0:0:750"', '["/root/customize_airootfs.sh"]="0:0:755"'):
     assert _perm in profiledef_text, f"profiledef is missing file permission {_perm}"
+assert '["/etc/gshadow"]' not in profiledef_text, "profiledef must not list /etc/gshadow (no such file in airootfs)"
+assert '["/etc/sudoers.d"]' not in profiledef_text, "profiledef must not list /etc/sudoers.d (no such dir in airootfs)"
+
 # --- Live boot: the initramfs must carry the archiso hooks, or the ISO drops to
 # emergency mode ("You are in emergency mode") because nothing can mount the live
 # system. mkarchiso copies airootfs BEFORE pacstrap installs the kernel, so this
@@ -157,7 +160,7 @@ for _entry in ("venom-x86_64-linux.conf", "venom-x86_64-linux-fallback.conf"):
     assert "vmlinuz-linux-lts" in _entry_text and "initramfs-linux-lts.img" in _entry_text, f"UEFI entry {_entry} must boot the LTS kernel"
     assert not re.search(r"vmlinuz-linux(?!-lts)", _entry_text), f"UEFI entry {_entry} must never reference the regular linux kernel"
     assert "Venom OS" in _entry_text, f"UEFI entry {_entry} must be titled Venom OS"
-assert "memtest.efi" in (efiboot_entries / "venom-x86_64-memtest86+.conf").read_text(), "UEFI memtest entry is missing"
+assert "memtest86x64.efi" in (efiboot_entries / "venom-x86_64-memtest86+.conf").read_text(), "UEFI memtest entry is missing"
 
 manifest = root / "airootfs/usr/share/venom/installed-packages.x86_64"
 packages = [line.strip() for line in manifest.read_text().splitlines() if line.strip() and not line.lstrip().startswith("#")]
@@ -223,12 +226,12 @@ assert 'pacstrap -K -C /etc/pacman.conf "$target_root"' in pacstrap_script, "pac
 assert 'install -D -m 0644 "$clean_pacman_conf" "$target_root/etc/pacman.conf"' in pacstrap_script, "Installed system must receive the clean official-repository configuration"
 assert "central-arch" not in pacstrap_script, "Stale Central Arch name remains in venom-pacstrap"
 # Full-distro install, not a bare Arch install: pacstrap installs the whole
-# 69-package manifest (base + XFCE + Thunar + Firefox + Shelly + Flatpak +
-# LightDM + GRUB + Btrfs + Timeshift + cronie), and the target is branded Venom OS in GRUB.
+# 71-package manifest (base + XFCE + Thunar + Firefox + Shelly + Flatpak +
+# LightDM + GRUB + Btrfs + Timeshift + cronie + WiFi), and the target is branded Venom OS in GRUB.
 assert 'GRUB_DISTRIBUTOR="Venom OS"' in pacstrap_script, "Installed GRUB must be branded Venom OS"
 assert "GRUB_BACKGROUND" not in pacstrap_script, "Installed GRUB must not reference a background image (Venom has no wallpaper file)"
 assert 'packages_file="/usr/share/venom/installed-packages.x86_64"' in pacstrap_script, "pacstrap must install from the Venom OS manifest, not just base"
-assert len(packages) == 69, "Installed-packages manifest must contain the full 69-package distro set (67 + intel/amd-ucode)"
+assert len(packages) == 71, "Installed-packages manifest must contain the full 71-package distro set (69 + wpa_supplicant/wireless-regdb)"
 assert {"timeshift", "cronie"} <= set(packages), "Installed system is missing Timeshift or cronie (snapshot scheduling)"
 assert "fastfetch" in packages, "Installed system is missing fastfetch"
 assert "flatpak" in packages, "Installed system is missing flatpak (Loja Venom needs it for the Flatpak source)"
@@ -303,6 +306,33 @@ assert '["/usr/local/bin/venom-os-release"]="0:0:755"' in profiledef_text, "prof
 customize_text = (root / "airootfs/root/customize_airootfs.sh").read_text()
 assert "/usr/local/bin/venom-os-release" in customize_text, "Live system must identify as Venom OS in customize_airootfs.sh"
 
+# --- Live mirrors, keyring, WiFi, hostname, clock (full audit, Dec 6, 2026) ---
+# Without uncommented mirrors the live pacman cannot sync and venom-pacstrap
+# cannot download anything — the installer would fail after a good boot.
+_mirror_hook = root / "airootfs/etc/pacman.d/hooks/uncomment-mirrors.hook"
+assert _mirror_hook.exists(), "Live airootfs is missing the uncomment-mirrors pacman hook"
+assert "Server = https:" in _mirror_hook.read_text(), "uncomment-mirrors hook must uncomment HTTPS mirrors"
+assert (root / "airootfs/etc/pacman.d/hooks/zzzz99-remove-custom-hooks-from-airootfs.hook").exists(), "Live airootfs is missing the remove-custom-hooks pacman hook"
+# The live keyring must be initialized at boot or live pacman/Shelly fail
+# signature checks.
+assert (root / "airootfs/etc/systemd/system/pacman-init.service").exists(), "Live airootfs is missing pacman-init.service"
+assert (root / "airootfs/etc/systemd/system/etc-pacman.d-gnupg.mount").exists(), "Live airootfs is missing the gnupg tmpfs mount"
+assert "systemctl enable pacman-init.service" in customize_text, "customize_airootfs.sh must enable pacman-init.service"
+# The installer must populate the target keyring instead of depending on a
+# keyserver at install time (pacstrap -K alone leaves it empty).
+assert "--populate archlinux" in pacstrap_script, "venom-pacstrap must populate the target keyring (pacstrap -K alone leaves it empty)"
+# WiFi: NetworkManager has no WiFi backend without wpa_supplicant.
+for _lst in ("packages.x86_64", "airootfs/usr/share/venom/installed-packages.x86_64"):
+    _pkgs = (root / _lst).read_text().splitlines()
+    assert "wpa_supplicant" in _pkgs, f"{_lst} must include wpa_supplicant (WiFi backend)"
+    assert "wireless-regdb" in _pkgs, f"{_lst} must include wireless-regdb"
+# UEFI memtest entry must name the file mkarchiso actually installs.
+assert "memtest86x64.efi" in (root / "efiboot/loader/entries/venom-x86_64-memtest86+.conf").read_text(), "UEFI memtest entry must reference memtest86x64.efi"
+# Hostname and clock.
+assert (root / "airootfs/etc/hostname").read_text().strip() == "venom", "Live hostname must be venom"
+assert "ln -sf /usr/share/zoneinfo/America/Sao_Paulo /etc/localtime" in customize_text, "customize_airootfs.sh must set the live clock to America/Sao_Paulo"
+assert "INCLUDE archiso_tail.cfg" in (root / "syslinux/archiso_pxe.cfg").read_text(), "PXE menu must include archiso_tail.cfg"
+
 # --- Lock: the installer can only install Venom, never bare Arch ---
 # The only package-installing step is shellprocess@pacstrap (venom-pacstrap);
 # Calamares' own package installer (`packages`) and the squashfs unpacker
@@ -340,7 +370,7 @@ assert not any("plank" in p or "brave" in p or "ashyterm" in p for p in iso_pack
 assert "snapd" not in iso_packages, "Live ISO package list must not contain Snap (Flatpak and Arch Linux only)"
 assert {"mkinitcpio-nfs-utils", "nbd", "curl", "gnupg", "openssl", "pv"} <= set(iso_packages), "Archiso PXE hooks are missing their official runtime dependencies"
 assert len(iso_packages) == len(set(iso_packages)), "ISO package list contains duplicates"
-assert len(iso_packages) == 135, "ISO package list must contain the full 135-package live set (update this count when the live list changes)"
+assert len(iso_packages) == 137, "ISO package list must contain the full 137-package live set (update this count when the live list changes)"
 # Live list additions vs the old Arch profile (the flat profile has no
 # releng base underneath, so filesystem tools, firmware and the boot
 # entries' packages must be listed explicitly here).
