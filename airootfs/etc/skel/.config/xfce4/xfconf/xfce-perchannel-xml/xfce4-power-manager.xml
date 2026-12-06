@@ -1,0 +1,15 @@
+<?xml version="1.1" encoding="UTF-8"?>
+
+<channel name="xfce4-power-manager" version="1.0">
+  <property name="xfce4-power-manager" type="empty">
+    <!-- Tray look copied from Big Linux Community (Dec 6, 2026): the
+         battery shows as an icon only, with no percentage label next to
+         it, and the power manager shows NO legacy systray icon of its
+         own — the panel plugin is the only battery icon, so it can never
+         appear twice. Their file has three more power-behavior settings
+         (lock on suspend, inactivity, DPMS); those were deliberately NOT
+         copied — they change power behavior, not the tray look. -->
+    <property name="show-tray-icon" type="bool" value="false"/>
+    <property name="show-panel-label" type="int" value="0"/>
+  </property>
+</channel>
