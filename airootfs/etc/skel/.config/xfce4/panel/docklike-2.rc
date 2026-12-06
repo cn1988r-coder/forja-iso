@@ -1,3 +1,14 @@
 # Venom OS docklike pinned apps (xfce4-docklike-plugin, panel plugin-2).
 # Thunar, Firefox, XFCE Terminal and Ferdium (WhatsApp and other chats).
+# Icon sizing follows the Big Linux Community setup: forceIconSize=false,
+# so the icons scale with the 40px panel instead of a fixed size, and the
+# pinned icons sit evenly spaced, never piled on top of each other.
+[user]
+showPreviews=true
 pinned=thunar;firefox;xfce4-terminal;ferdium
+indicatorStyle=1
+inactiveIndicatorStyle=1
+forceIconSize=false
+keyComboActive=false
+keyAloneActive=false
+inactiveColor=rgb(119,118,123)
