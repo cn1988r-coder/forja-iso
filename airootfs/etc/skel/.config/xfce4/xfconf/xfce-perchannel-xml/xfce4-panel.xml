@@ -98,12 +98,12 @@
         <value type="string" value="xfce4-terminal.desktop"/>
         <value type="string" value="firefox.desktop"/>
         <value type="string" value="ferdium.desktop"/>
-        <value type="string" value="xfce4-settings-manager.desktop"/>
+        <value type="string" value="xfce-settings-manager.desktop"/>
       </property>
     </property>
     <property name="plugin-3" type="empty">
       <property name="items" type="array">
-        <value type="string" value="xfce4-settings-manager.desktop"/>
+        <value type="string" value="xfce-settings-manager.desktop"/>
       </property>
     </property>
     <property name="plugin-4" type="empty">
