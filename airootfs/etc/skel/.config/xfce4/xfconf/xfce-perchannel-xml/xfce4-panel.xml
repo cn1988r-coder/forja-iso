@@ -53,24 +53,25 @@
       <property name="show-button-icon" type="bool" value="true"/>
       <property name="button-single-row" type="bool" value="false"/>
       <!-- Organized menu layout (not the jumbled defaults): fixed size,
-           search on top, categories on the left, profile/commands at the
+           search on top, categories on the right, profile/commands at the
            bottom, favorites first with one clean line per app (no
            description under each name), no "Recently Used" page mixing
            in, categories sorted A-Z, and no switching categories on hover. -->
-      <property name="menu-width" type="int" value="640"/>
-      <property name="menu-height" type="int" value="590"/>
+      <property name="menu-width" type="int" value="980"/>
+      <property name="menu-height" type="int" value="650"/>
       <property name="menu-opacity" type="int" value="100"/>
       <!-- Spaced-out, elegant menu: list view opening on Favorites.
            Icons sized to fit INSIDE their rows, not bigger than them:
-           app icons Normal (3 = 32px) and category icons Smaller (1),
-           so the icon never overflows the row. IconSize enum from
-           upstream icon-size.h: Smallest=0, Smaller=1, Small=2, Normal=3,
-           Large=4, Larger=5, Largest=6. ViewMode: Icons=0, List=1, Tree=2.
+           app icons Normal (3 = 32px) and category icons Smallest (0),
+           like the Big Linux Community setup, so the icon never overflows
+           the row. IconSize enum from upstream icon-size.h: Smallest=0,
+           Smaller=1, Small=2, Normal=3, Large=4, Larger=5, Largest=6.
+           ViewMode: Icons=0, List=1, Tree=2.
            DefaultCategory: Favorites=0, Recent=1, All=2. -->
       <property name="view-mode" type="int" value="1"/>
       <property name="default-category" type="int" value="0"/>
       <property name="launcher-icon-size" type="int" value="3"/>
-      <property name="category-icon-size" type="int" value="1"/>
+      <property name="category-icon-size" type="int" value="0"/>
       <property name="launcher-show-name" type="bool" value="true"/>
       <property name="launcher-show-description" type="bool" value="false"/>
       <property name="launcher-show-tooltip" type="bool" value="true"/>
@@ -81,7 +82,7 @@
       <property name="favorites-in-recent" type="bool" value="false"/>
       <property name="position-search-alternate" type="bool" value="false"/>
       <property name="position-commands-alternate" type="bool" value="false"/>
-      <property name="position-categories-alternate" type="bool" value="false"/>
+      <property name="position-categories-alternate" type="bool" value="true"/>
       <property name="position-categories-horizontal" type="bool" value="false"/>
       <property name="position-profile-alternate" type="bool" value="false"/>
       <property name="stay-on-focus-out" type="bool" value="false"/>
@@ -108,6 +109,14 @@
     <property name="plugin-4" type="empty">
       <property name="expand" type="bool" value="true"/>
       <property name="style" type="uint" value="0"/>
+    </property>
+    <property name="plugin-6" type="empty">
+      <!-- Systray icon size follows the Big Linux Community setup: 22px
+           icons in the 40px bar, square + symbolic, so the tray icons sit
+           evenly spaced and never crowd the dock icons. -->
+      <property name="icon-size" type="int" value="22"/>
+      <property name="square-icons" type="bool" value="true"/>
+      <property name="symbolic-icons" type="bool" value="true"/>
     </property>
     <property name="plugin-10" type="empty">
       <property name="mode" type="uint" value="2"/>
