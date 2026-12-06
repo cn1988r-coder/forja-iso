@@ -547,7 +547,7 @@ assert "com.shellyorg.shelly.desktop" in customize_text, "customize_airootfs.sh 
 assert "NoDisplay=true" in customize_text, "Shelly's own menu entry must be hidden (NoDisplay=true) in customize_airootfs.sh"
 # line per favorite, no "Recently Used" page, search top / categories left /
 # commands bottom, categories sorted, no hover-switching.
-for prop, val in (("menu-width", "480"), ("menu-height", "560"), ("menu-opacity", "100"),
+for prop, val in (("menu-width", "640"), ("menu-height", "590"), ("menu-opacity", "100"),
                   ("recent-items-max", "0"), ("view-mode", "1"), ("default-category", "0"),
                   ("launcher-icon-size", "3"), ("category-icon-size", "1")):
     assert f'<property name="{prop}" type="int" value="{val}"/>' in panel, f"Whisker menu must set {prop}={val}"
