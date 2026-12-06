@@ -33,6 +33,8 @@ sed -i -e 's/^[^#].*UTF-8/#&/' -e 's/^#pt_BR.UTF-8 UTF-8/pt_BR.UTF-8 UTF-8/' /et
 locale-gen
 echo 'LANG=pt_BR.UTF-8' > /etc/locale.conf
 echo 'KEYMAP=br-abnt2' > /etc/vconsole.conf
+# Live clock in São Paulo time (UTC would be 3h off).
+ln -sf /usr/share/zoneinfo/America/Sao_Paulo /etc/localtime
 
 # Papirus folders in blue, as in the Venom stable profile
 # (venom-live-setup: papirus-folders -C blue --theme Papirus-Dark).
