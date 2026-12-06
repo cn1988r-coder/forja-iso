@@ -94,6 +94,7 @@ required_packages=(
   shelly
   grub-btrfs-git
   ckbcomp
+  bigicons-papient
 )
 
 for package_name in "${required_packages[@]}"; do
@@ -138,6 +139,7 @@ cat >> "$PROFILE/packages.x86_64" <<'EOF'
 ferdium
 papirus-folders
 bibata-cursor-theme
+bigicons-papient
 calamares
 shelly
 grub-btrfs-git
