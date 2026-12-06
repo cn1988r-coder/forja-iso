@@ -2,18 +2,28 @@
 # Logo art comes from Carlos: venom-logo.png (snake + "VENOM OS /
 # Liberdade para você", cropped from the Venom installer screenshot he
 # sent Dec 5, 2026) is the sidebar logo, venom-icon.png (snake head
-# only, same source) is the window icon. No wallpaper yet — the
+# only, same source) is the window icon. No wallpaper — the
 # productWallpaper key stays absent on purpose, no image invented.
+#
+# Format: Calamares 3.4 (strings: / images: maps). The old flat format
+# (productName / productLogo as top-level keys) is legacy; Calamares
+# 3.4.2 needs the slideshow key, so the slideshow is a single-image
+# list (the logo, absolute live path) — no QML file needed.
 componentName: venom
-productName: Venom OS
-productLogo: venom-logo.png
-productIcon: venom-icon.png
-version: 2026.12.05
-shortVersion: 2026.12
-shortProductName: Venom
-bootloaderEntryName: Venom OS
-productUrl: https://github.com/cn1988r-coder/forja-iso
-supportUrl: https://github.com/cn1988r-coder/forja-iso/issues
-knownIssuesUrl: https://github.com/cn1988r-coder/forja-iso/issues
-releaseNotesUrl: https://github.com/cn1988r-coder/forja-iso/releases
 welcomeStyleCalamares: true
+strings:
+    productName:         Venom OS
+    shortProductName:    Venom
+    version:             2026.12.05
+    shortVersion:        2026.12
+    versionedName:       Venom OS 2026.12.05
+    shortVersionedName:  Venom 2026.12
+    bootloaderEntryName: Venom OS
+    productUrl:          https://github.com/cn1988r-coder/forja-iso
+    supportUrl:          https://github.com/cn1988r-coder/forja-iso/issues
+    knownIssuesUrl:      https://github.com/cn1988r-coder/forja-iso/issues
+    releaseNotesUrl:     https://github.com/cn1988r-coder/forja-iso/releases
+images:
+    productIcon:         "venom-icon.png"
+    productLogo:         "venom-logo.png"
+slideshow: [ "/etc/calamares/branding/venom/venom-logo.png" ]
