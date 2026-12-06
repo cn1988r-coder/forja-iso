@@ -57,8 +57,8 @@
            bottom, favorites first with one clean line per app (no
            description under each name), no "Recently Used" page mixing
            in, categories sorted A-Z, and no switching categories on hover. -->
-      <property name="menu-width" type="int" value="480"/>
-      <property name="menu-height" type="int" value="560"/>
+      <property name="menu-width" type="int" value="640"/>
+      <property name="menu-height" type="int" value="590"/>
       <property name="menu-opacity" type="int" value="100"/>
       <!-- Spaced-out, elegant menu: list view opening on Favorites.
            Icons sized to fit INSIDE their rows, not bigger than them:
