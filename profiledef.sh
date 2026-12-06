@@ -24,9 +24,7 @@ airootfs_image_type="squashfs"
 airootfs_image_tool_options=('-comp' 'zstd' '-Xcompression-level' '15')
 file_permissions=(
   ["/etc/shadow"]="0:0:400"
-  ["/etc/gshadow"]="0:0:400"
   ["/root"]="0:0:750"
-  ["/etc/sudoers.d"]="0:0:750"
   ["/root/customize_airootfs.sh"]="0:0:755"
   ["/usr/local/bin/venom-pacstrap"]="0:0:755"
   ["/usr/local/bin/venom-apply-desktop"]="0:0:755"
@@ -36,3 +34,37 @@ file_permissions=(
   ["/usr/local/bin/venom"]="0:0:755"
   ["/usr/local/bin/venom-os-release"]="0:0:755"
 )
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
