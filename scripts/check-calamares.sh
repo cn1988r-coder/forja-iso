@@ -333,6 +333,35 @@ assert (root / "airootfs/etc/hostname").read_text().strip() == "venom", "Live ho
 assert "ln -sf /usr/share/zoneinfo/America/Sao_Paulo /etc/localtime" in customize_text, "customize_airootfs.sh must set the live clock to America/Sao_Paulo"
 assert "INCLUDE archiso_tail.cfg" in (root / "syslinux/archiso_pxe.cfg").read_text(), "PXE menu must include archiso_tail.cfg"
 
+# --- Live session + desktop fixes (QEMU test of build #116, Dec 6, 2026) ---
+# Autologin needs the `autologin` group (LightDM PAM requires it) and the
+# session pinned to X11 `xfce`: without the group the live system stops at
+# the greeter, and without the pin LightDM picks the xfce-wayland session,
+# which fails (no labwc) and drops back to the greeter.
+_autologin = root / "airootfs/etc/lightdm/lightdm.conf.d/10-autologin.conf"
+assert _autologin.exists(), "Live LightDM autologin drop-in is missing"
+_autologin_text = _autologin.read_text()
+assert "autologin-user=liveuser" in _autologin_text, "Live autologin must target liveuser"
+assert "autologin-session=xfce" in _autologin_text, "Live autologin must use the X11 xfce session (xfce-wayland has no labwc and fails)"
+assert "user-session=xfce" in _autologin_text, "Live greeter must default to the X11 xfce session"
+assert "groupadd -r autologin" in customize_text and "usermod -aG autologin liveuser" in customize_text, "customize_airootfs.sh must create the autologin group and add liveuser to it"
+# The installed system gets the same session pin (no autologin: liveuser
+# does not exist there).
+assert "20-venom-session.conf" in pacstrap_script, "venom-pacstrap must write the LightDM session drop-in into the installed target"
+assert "printf '[Seat:*]\\nuser-session=xfce\\n'" in pacstrap_script, "Installed session drop-in must pin user-session=xfce (X11, not xfce-wayland)"
+# The Settings desktop file is `xfce-settings-manager.desktop` (no "4"):
+# the panel's launcher plugin has that file as its only item, and with the
+# wrong name it fails to load and the panel shows a "(null)" plugin error
+# at first boot (proven in the QEMU test of build #116).
+_panel_text = (root / "airootfs/etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml").read_text()
+assert _panel_text.count("xfce-settings-manager.desktop") == 2, "Panel must reference the Settings app twice (Whisker favorite + launcher item) as xfce-settings-manager.desktop"
+assert "xfce4-settings-manager.desktop" not in _panel_text, "Panel must not reference xfce4-settings-manager.desktop (that file does not exist; it is xfce-settings-manager.desktop)"
+# Solid desktop background: image-style 5 (zoomed) with no image set makes
+# xfdesktop fall back to its default wallpaper; 0 (none) shows the solid
+# dark Venom colour.
+_desktop_text = (root / "airootfs/etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-desktop.xml").read_text()
+assert '<property name="image-style" type="int" value="0"/>' in _desktop_text, "Desktop backdrop must use image-style 0 (solid colour) until Venom has its own wallpaper art"
+
 # --- Lock: the installer can only install Venom, never bare Arch ---
 # The only package-installing step is shellprocess@pacstrap (venom-pacstrap);
 # Calamares' own package installer (`packages`) and the squashfs unpacker
