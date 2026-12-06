@@ -8,6 +8,7 @@ set -Eeuo pipefail
 python3 - <<'PY'
 from pathlib import Path
 import re
+import xml.etree.ElementTree as ET
 import yaml
 
 root = Path(".")
@@ -17,8 +18,8 @@ root = Path(".")
 # GRUB theme — only Venom OS identity. This scan covers every text file
 # in the profile (layout, manifests, Calamares config, boot config,
 # scripts, workflows). Excluded, with reason:
-#   * README.md — it carries the one-line attribution to the upstream
-#     project the layout derives from (documentation, not the profile).
+#   * README.md — documentation, not the profile (its layout paragraph
+#     no longer credits the base distribution).
 #   * scripts/check-calamares.sh — this file itself (its grep patterns
 #     name the forbidden strings).
 #   * *.b64 / *.png — base64-encoded / binary images, not text; the
@@ -40,7 +41,7 @@ for _path in sorted(root.rglob("*")):
     assert "dracut" not in _text.lower(), f"dracut reference found in {_rel} (Venom uses mkinitcpio, not dracut)"
     assert "endeavour" not in _rel.lower() and "eos-" not in _rel.lower(), f"Endeavour filename in the profile: {_rel}"
     assert "dracut" not in _rel.lower(), f"dracut filename in the profile: {_rel}"
-    assert "splash.png" not in _rel.lower(), f"Boot splash image in the profile: {_rel} (Venom has no wallpaper file)"
+    assert "splash.png" not in _rel.lower(), f"Boot splash image in the profile: {_rel} (Venom has no branded boot image yet)"
 # The EOS repo and keyring must not be configured anywhere.
 for _conf in ("pacman.conf", "airootfs/etc/pacman.conf", "airootfs/etc/pacman-venom.conf", "airootfs/usr/share/venom/pacman.conf"):
     _text = (root / _conf).read_text()
@@ -144,7 +145,7 @@ for _cfg in ("syslinux.cfg", "archiso_head.cfg", "archiso_sys.cfg", "archiso_sys
     assert (syslinux_dir / _cfg).exists(), f"syslinux boot config {_cfg} is missing"
 head = (syslinux_dir / "archiso_head.cfg").read_text()
 assert "MENU TITLE Venom OS" in head, "Boot menu title must be Venom OS"
-assert "MENU BACKGROUND" not in head, "Boot menu must not reference a background image (Venom has no wallpaper file)"
+assert "MENU BACKGROUND" not in head, "Boot menu must not reference a background image (no branded boot image yet)"
 sys_linux = (syslinux_dir / "archiso_sys-linux.cfg").read_text()
 assert "vmlinuz-linux-lts" in sys_linux and "initramfs-linux-lts.img" in sys_linux, "syslinux entries must boot the LTS kernel"
 assert not re.search(r"vmlinuz-linux(?!-lts)", sys_linux), "syslinux entries must never reference the regular linux kernel"
@@ -172,6 +173,10 @@ assert {"ferdium"}.isdisjoint(packages), "Ferdium must be appended from the gene
 assert not any("pamac" in pkg for pkg in packages), "Pamac was removed: Shelly is the only store"
 assert "snapd" not in packages, "Snap was removed: the store uses Flatpak and Arch Linux only, no Snap"
 assert {"papirus-folders", "bibata-cursor-theme"} <= set(packages), "Installed system is missing Papirus folders or Bibata cursor"
+# BigCommunity icon theme (Carlos approved, Dec 6, 2026): bigicons-papient
+# (dark variant bigicons-papient-dark) is the icon theme, built on top of
+# papirus-icon-theme, which must stay installed as its base.
+assert {"bigicons-papient", "papirus-icon-theme"} <= set(packages), "Installed system is missing the BigCommunity icon theme (bigicons-papient) or its Papirus base"
 assert "xfce4" not in packages and "xfce4-goodies" not in packages, "Installed manifest must use explicit packages, not interactive groups"
 assert not any(p.startswith("mate-") for p in packages), "Installed manifest must not contain MATE packages"
 assert not ({"mate", "caja", "marco", "pluma", "eom", "atril", "engrampa", "mozo"} & set(packages)), "Installed manifest must not contain MATE applications"
@@ -209,7 +214,7 @@ assert generated_packages is not None, "ISO builder must declare its additional 
 generated_package_names = {line.strip() for line in generated_packages.group(1).splitlines() if line.strip() and not line.lstrip().startswith("#")}
 # packages.x86_64 is already the complete static live list, so the
 # builder appends ONLY the AUR packages (built locally in /repo).
-assert generated_package_names == {"ferdium", "papirus-folders", "bibata-cursor-theme", "calamares", "shelly", "grub-btrfs-git", "ckbcomp"}, f"Generated live packages must be exactly the AUR set, found: {sorted(generated_package_names)}"
+assert generated_package_names == {"ferdium", "papirus-folders", "bibata-cursor-theme", "bigicons-papient", "calamares", "shelly", "grub-btrfs-git", "ckbcomp"}, f"Generated live packages must be exactly the AUR set, found: {sorted(generated_package_names)}"
 assert not any(p.startswith("mate-") for p in generated_package_names), "Generated live packages must not contain MATE packages"
 assert not any("plank" in p or "brave" in p or "ashyterm" in p for p in generated_package_names), "Generated live packages must not contain Plank, Brave or ashyterm"
 assert 'repo-add -n "${REPO_SRC}/venom-aur.db.tar.gz" "${aur_packages[@]}"' in build_script, "Build must generate a database matching the live repository name"
@@ -226,12 +231,12 @@ assert 'pacstrap -K -C /etc/pacman.conf "$target_root"' in pacstrap_script, "pac
 assert 'install -D -m 0644 "$clean_pacman_conf" "$target_root/etc/pacman.conf"' in pacstrap_script, "Installed system must receive the clean official-repository configuration"
 assert "central-arch" not in pacstrap_script, "Stale Central Arch name remains in venom-pacstrap"
 # Full-distro install, not a bare Arch install: pacstrap installs the whole
-# 71-package manifest (base + XFCE + Thunar + Firefox + Shelly + Flatpak +
-# LightDM + GRUB + Btrfs + Timeshift + cronie + WiFi), and the target is branded Venom OS in GRUB.
+# 83-package manifest (base + XFCE + Thunar + Firefox + Shelly + Flatpak +
+# LightDM + GRUB + Btrfs + Timeshift + cronie + WiFi + drivers + python/python-gobject for the Sobre Venom OS panel + bigicons-papient for the BigCommunity icon theme), and the target is branded Venom OS in GRUB.
 assert 'GRUB_DISTRIBUTOR="Venom OS"' in pacstrap_script, "Installed GRUB must be branded Venom OS"
-assert "GRUB_BACKGROUND" not in pacstrap_script, "Installed GRUB must not reference a background image (Venom has no wallpaper file)"
+assert "GRUB_BACKGROUND" not in pacstrap_script, "Installed GRUB must not reference a background image (no branded boot image yet)"
 assert 'packages_file="/usr/share/venom/installed-packages.x86_64"' in pacstrap_script, "pacstrap must install from the Venom OS manifest, not just base"
-assert len(packages) == 71, "Installed-packages manifest must contain the full 71-package distro set (69 + wpa_supplicant/wireless-regdb)"
+assert len(packages) == 83, "Installed-packages manifest must contain the full 83-package distro set (82 + bigicons-papient for the BigCommunity icon theme)"
 assert {"timeshift", "cronie"} <= set(packages), "Installed system is missing Timeshift or cronie (snapshot scheduling)"
 assert "fastfetch" in packages, "Installed system is missing fastfetch"
 assert "flatpak" in packages, "Installed system is missing flatpak (Loja Venom needs it for the Flatpak source)"
@@ -280,6 +285,7 @@ assert not any("-Syu" in line for line in pacman_calls), "venom-update must neve
 install_text = (root / "airootfs/usr/local/bin/venom-install").read_text()
 assert "não está no repositório Venom" in install_text, "venom-install must refuse packages that are not in the Venom repo"
 assert "pacman-venom.conf" in pacstrap_script, "venom-pacstrap must copy the Venom repo config into the installed system"
+assert 'cp -a /usr/share/icons/venom "$target_root/usr/share/icons/venom"' in pacstrap_script, "venom-pacstrap must copy the Venom icon-theme overlay into the installed system"
 assert "venom-update" in pacstrap_script and "venom-install" in pacstrap_script and "venom-check" in pacstrap_script and "venom" in pacstrap_script, "venom-pacstrap must copy the Venom repo commands into the installed system"
 
 # --- Venom OS identity (os-release) ---
@@ -356,11 +362,29 @@ assert "printf '[Seat:*]\\nuser-session=xfce\\n'" in pacstrap_script, "Installed
 _panel_text = (root / "airootfs/etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml").read_text()
 assert _panel_text.count("xfce-settings-manager.desktop") == 2, "Panel must reference the Settings app twice (Whisker favorite + launcher item) as xfce-settings-manager.desktop"
 assert "xfce4-settings-manager.desktop" not in _panel_text, "Panel must not reference xfce4-settings-manager.desktop (that file does not exist; it is xfce-settings-manager.desktop)"
-# Solid desktop background: image-style 5 (zoomed) with no image set makes
-# xfdesktop fall back to its default wallpaper; 0 (none) shows the solid
-# dark Venom colour.
+# Venom wallpaper (Carlos, Dec 6, 2026): the blue snake face on pure
+# black is now the desktop background — image-style 5 (zoomed) with the
+# image set. (Before the wallpaper existed, 0 showed the solid colour;
+# 5 with no image made xfdesktop fall back to its default wallpaper.)
 _desktop_text = (root / "airootfs/etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-desktop.xml").read_text()
-assert '<property name="image-style" type="int" value="0"/>' in _desktop_text, "Desktop backdrop must use image-style 0 (solid colour) until Venom has its own wallpaper art"
+assert '<property name="image-style" type="int" value="5"/>' in _desktop_text, "Desktop backdrop must use image-style 5 (zoomed) with the Venom wallpaper set"
+assert 'name="image-path" type="string" value="/usr/share/backgrounds/venom/venom-wallpaper.png"' in _desktop_text, "Desktop backdrop must point at the Venom wallpaper"
+# "(null)" plugin dialog, root cause (QEMU retest of build #117, Dec 6, 2026):
+# the panel XML defined plugins 1/3/4/6/10 TWICE (string value + empty
+# container); xfconf kept only the empty one, so the panel read NULL for
+# the first plugin and halted all plugin loading (empty panel). Each
+# plugin-N must be defined exactly once, value + sub-properties nested.
+for _n in (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11):
+    assert _panel_text.count(f'name="plugin-{_n}"') == 1, f"Panel must define plugin-{_n} exactly once (no duplicate empty container)"
+# Clipman: the panel looks the plugin up by .desktop filename, and the
+# package ships xfce4-clipman-plugin.desktop, not clipman.desktop — so
+# plugin-9 ("clipman") never loads. customize_airootfs.sh copies the
+# package file to clipman.desktop in the live system at build time (no
+# static file to drift); venom-pacstrap copies it into the installed
+# system from the live path (applications loop above).
+assert 'name="plugin-9" type="string" value="clipman"' in _panel_text, "Panel plugin-9 must be clipman"
+assert "xfce4-clipman-plugin.desktop" in customize_text and "clipman.desktop" in customize_text, "customize_airootfs.sh must copy the clipman plugin descriptor to clipman.desktop"
+assert "usr/share/xfce4/panel/plugins/clipman.desktop" in pacstrap_script, "venom-pacstrap must copy clipman.desktop into the installed system"
 
 # --- Lock: the installer can only install Venom, never bare Arch ---
 # The only package-installing step is shellprocess@pacstrap (venom-pacstrap);
@@ -384,9 +408,14 @@ assert "Refusing to continue: target /etc/skel/" in apply_text, "venom-apply-des
 aur_builder = (root / "scripts/build-aur-packages.sh").read_text()
 for package in ("ferdium", "papirus-folders", "python-clickgen", "bibata-cursor-theme", "calamares", "shelly", "grub-btrfs-git", "ckbcomp"):
     assert f"build_aur {package}" in aur_builder, f"AUR build is missing {package}"
+# bigicons-papient is NOT in the AUR (AUR RPC returns resultcount 0), so
+# it is NOT built via build_aur: it is built from BigLinux's own PKGBUILD
+# (GitLab biglinux/bigicons-papient, pkgbuild/PKGBUILD).
+assert "bigicons-papient" in aur_builder, "AUR build is missing bigicons-papient (BigCommunity icon theme)"
+assert "gitlab.bigib.org/biglinux/bigicons-papient.git" in aur_builder, "bigicons-papient must be built from BigLinux's GitLab PKGBUILD (it is not in the AUR)"
 
 iso_packages = [line.strip() for line in (root / "packages.x86_64").read_text().splitlines() if line.strip() and not line.lstrip().startswith("#")]
-assert not ({"papirus-folders", "bibata-cursor-theme", "calamares", "shelly", "grub-btrfs-git", "ckbcomp"} & set(iso_packages)), "AUR packages are appended dynamically by build-iso.sh; do not duplicate them in packages.x86_64"
+assert not ({"papirus-folders", "bibata-cursor-theme", "bigicons-papient", "calamares", "shelly", "grub-btrfs-git", "ckbcomp"} & set(iso_packages)), "AUR packages are appended dynamically by build-iso.sh; do not duplicate them in packages.x86_64"
 assert "calamares" not in iso_packages, "Calamares is appended dynamically by build-iso.sh"
 assert "xfce4" not in iso_packages and "xfce4-goodies" not in iso_packages, "Package groups cause interactive selection in CI"
 assert not any(p.startswith("mate-") for p in iso_packages), "Live ISO package list must not contain MATE packages"
@@ -422,7 +451,34 @@ assert not (root / "airootfs/etc/xdg/autostart/mate-panel-central.desktop").exis
 # session (no heredoc rewrite in build-iso.sh anymore): theme, locale,
 # keyboard, compositing and the live-user copies must all be here, and
 # NOT in build-iso.sh.
-assert "Materia-dark" in customize_text and "Papirus-Dark" in customize_text and "Noto Sans" in customize_text, "XFCE/GTK defaults are missing from customize_airootfs.sh"
+assert "Materia-dark" in customize_text and "gtk-icon-theme-name=venom" in customize_text and "Noto Sans" in customize_text, "XFCE/GTK defaults are missing from customize_airootfs.sh"
+# The active icon theme is the Venom overlay (Carlos chose the BLUE
+# version, Dec 6, 2026): GTK 3.0 + GTK 4.0 settings.ini and both
+# xsettings IconThemeName entries must name it — bigicons-papient-dark
+# survives only as the theme the overlay inherits from, and Papirus-Dark
+# only as the base theme whose folders papirus-folders recolors blue,
+# never as IconThemeName.
+assert customize_text.count("gtk-icon-theme-name=venom") == 2, "GTK 3.0 and GTK 4.0 settings.ini must both set the Venom icon theme"
+assert customize_text.count('IconThemeName" type="string" value="venom"') == 2, "xsettings (Net and Gtk) must both set the Venom icon theme"
+assert 'IconThemeName" type="string" value="Papirus-Dark"' not in customize_text, "Papirus-Dark must no longer be the active icon theme"
+assert 'IconThemeName" type="string" value="bigicons-papient-dark"' not in customize_text, "bigicons-papient-dark must no longer be the active icon theme (it is only the overlay's parent)"
+# Venom icon-theme overlay (Carlos chose the BLUE version, Dec 6, 2026):
+# the tray icons are the BigCommunity theme's icons recolored to Venom
+# blue #2588ff, so the bar is Venom's own look, not a copy of Big Linux.
+# The overlay is GENERATED at build time by customize_airootfs.sh from
+# the installed theme files — it must NOT ship as 83 static files in
+# airootfs (not viable through the GitHub web UI). The generation block
+# must contain the source paths, the recolor to 2588ff and the
+# index.theme heredoc inheriting bigicons-papient-dark.
+assert not (root / "airootfs/usr/share/icons/venom").exists(), "Venom icon-theme overlay must be generated at build time, not shipped as static airootfs files"
+assert "/usr/share/icons/venom/22x22/symbolic/status" in customize_text, "customize_airootfs.sh must generate the Venom overlay status dir"
+assert "notification*.svg" in customize_text and "audio-volume*.svg" in customize_text and "battery*.svg" in customize_text, "customize_airootfs.sh must copy the notification/volume/battery icons into the Venom overlay"
+assert "clipman-symbolic.svg" in customize_text and "input-keyboard.svg" in customize_text, "customize_airootfs.sh must copy the clipman/keyboard icons into the Venom overlay"
+assert "s/#dfdfdf/#2588ff/g" in customize_text, "customize_airootfs.sh must recolor the overlay icons to Venom blue"
+assert "s/#bebebe/#2588ff/g" in customize_text, "customize_airootfs.sh must recolor clipman-symbolic to Venom blue"
+assert "Inherits=bigicons-papient-dark" in customize_text, "customize_airootfs.sh must write the overlay index.theme inheriting bigicons-papient-dark"
+assert "Name=Venom" in customize_text, "customize_airootfs.sh must write the overlay index.theme naming the theme Venom"
+assert "Venom overlay source dir is missing" in customize_text, "customize_airootfs.sh must fail loudly if an overlay source dir is absent"
 assert "xsettings.xml" in customize_text, "XFCE xfconf defaults are missing from customize_airootfs.sh"
 assert ".config/gtk-4.0/settings.ini" in customize_text, "GTK4 settings are missing from customize_airootfs.sh (Shelly would render light and the install lock would refuse)"
 assert "gtk-application-prefer-dark-theme=1" in customize_text, "GTK4 dark preference is missing from customize_airootfs.sh"
@@ -431,6 +487,7 @@ assert "xfwm4.xml" in customize_text, "xfwm4 compositing config is missing from 
 assert "use_compositing" in customize_text, "xfwm4 compositing must be enabled in customize_airootfs.sh"
 assert "pt_BR.UTF-8" in customize_text and "LANG=pt_BR.UTF-8" in customize_text, "Live pt-BR locale is missing from customize_airootfs.sh"
 assert "KEYMAP=br-abnt2" in customize_text, "Live console keymap br-abnt2 is missing from customize_airootfs.sh"
+
 # Brazilian-only: every other UTF-8 locale line is commented out before
 # pt_BR is enabled, so no other language is installed on the live ISO.
 assert "s/^[^#].*UTF-8/#&/" in customize_text, "Live ISO must disable all non-Brazilian locales in customize_airootfs.sh"
@@ -459,7 +516,7 @@ assert 'pacman -Qp "$package_file" | awk \'{print $1}\'' in build_script, "AUR a
 required_block = re.search(r"required_packages=\(\s*(.*?)\s*\)", build_script, re.S)
 assert required_block is not None, "Build script must declare the required AUR package list"
 required_names = set(re.findall(r"[A-Za-z0-9@._+-]+", required_block.group(1)))
-assert required_names == {"ferdium", "papirus-folders", "bibata-cursor-theme", "calamares", "shelly", "grub-btrfs-git", "ckbcomp"}, "Build script required AUR package list is incomplete or unexpected"
+assert required_names == {"ferdium", "papirus-folders", "bibata-cursor-theme", "bigicons-papient", "calamares", "shelly", "grub-btrfs-git", "ckbcomp"}, "Build script required AUR package list is incomplete or unexpected"
 assert "ckbcomp" in build_script, "ckbcomp (Calamares keyboard preview) must be appended to the live ISO packages"
 assert "!= 6" not in build_script, "Do not assume every AUR build emits exactly one package"
 
@@ -542,11 +599,68 @@ assert "Name=Shelly" not in loja_text, "Store launcher must not be named Shelly"
 assert "Exec=/usr/bin/shelly-ui" in loja_text, "Loja Venom must launch Shelly's GUI binary shelly-ui (not the shelly CLI)"
 assert "Icon=venom" in loja_text, "Loja Venom launcher must use the Venom icon"
 assert "pamac" not in loja_text.lower(), "Loja Venom launcher must not mention Pamac"
+# Shelly's own menu entry must be hidden — but NOT by a static file in
+# airootfs/usr/share/applications: mkarchiso copies airootfs into the live
+# root before pacstrap, so the shelly package then refuses to install
+# ("com.shellyorg.shelly.desktop exists in filesystem", run #107). The
+# hiding is applied in customize_airootfs.sh after the package is
+# installed, and venom-pacstrap copies the hidden file into the installed
+# system from the live root.
+shelly_override = root / "airootfs/usr/share/applications/com.shellyorg.shelly.desktop"
+assert not shelly_override.exists(), "Shelly menu-entry override must NOT ship as a static airootfs file (it breaks pacstrap; hide it in customize_airootfs.sh instead)"
+assert "com.shellyorg.shelly.desktop" in customize_text, "customize_airootfs.sh must hide Shelly's own menu entry"
+assert "NoDisplay=true" in customize_text, "Shelly's own menu entry must be hidden (NoDisplay=true) in customize_airootfs.sh"
 assert "usr/share/applications/loja-venom.desktop" in pacstrap_script, "venom-pacstrap must copy the Loja Venom launcher into the installed system"
 assert "usr/share/applications/com.shellyorg.shelly.desktop" in pacstrap_script, "venom-pacstrap must copy the Shelly menu-entry override into the installed system"
+
+# --- "Sobre o Venom OS": Venom's own system panel (Carlos, Dec 6, 2026) ---
+# Replaces the generic XFCE system info: install date, days-using counter,
+# live memory + processor bars, system info rows. python/python-gobject
+# are in the installed manifest for it (the live session cannot run it).
+sobre_app = root / "airootfs/usr/local/bin/venom-sobre"
+assert sobre_app.exists(), "Sobre o Venom OS app is missing"
+_sobre_text = sobre_app.read_text(encoding="utf-8")
+assert "venom-install-date" in _sobre_text, "Sobre app must read the install date"
+assert "Você usa o Venom OS há" in _sobre_text, "Sobre app must show the days-using counter"
+sobre_launcher = root / "airootfs/usr/share/applications/sobre-venom.desktop"
+assert sobre_launcher.exists(), "Sobre o Venom OS launcher is missing"
+_sobre_launcher_text = sobre_launcher.read_text(encoding="utf-8")
+assert "Name=Sobre o Venom OS" in _sobre_launcher_text, "Sobre launcher must be named Sobre o Venom OS"
+assert "Exec=/usr/local/bin/venom-sobre" in _sobre_launcher_text, "Sobre launcher must run venom-sobre"
+assert "venom-install-date" in pacstrap_script, "venom-pacstrap must record the install date in the target"
+assert "/usr/local/bin/venom-sobre" in pacstrap_script, "venom-pacstrap must copy the Sobre app into the installed system"
+assert "usr/share/applications/sobre-venom.desktop" in pacstrap_script, "venom-pacstrap must copy the Sobre launcher into the installed system"
+assert "python" in packages and "python-gobject" in packages, "Installed manifest must include python + python-gobject for the Sobre app"
 assert "usr/share/icons/hicolor/256x256/apps/venom.png" in pacstrap_script, "venom-pacstrap must copy the Venom icon into the installed system"
 assert "venom-icon.png" in build_script and "hicolor/256x256/apps/venom.png" in build_script, "build-iso.sh must generate the Venom icon from the branding PNG (no binary in the profile)"
 assert not (root / "airootfs/usr/share/icons/hicolor/256x256/apps/venom.png").exists(), "Venom icon must be generated at build time, not stored as a binary (the GitHub push cannot carry binaries)"
+
+# --- Calamares installer: visible on the live desktop + its scripts executable ---
+# (Carlos, Dec 6, 2026: the installer must be seen and must install Venom.)
+# The live desktop shows an "Instalar o Venom OS" icon (skel/Desktop is
+# copied into the live user's home; venom-pacstrap does not copy Desktop/,
+# so the icon is live-only). Calamares itself is the AUR package; the icon
+# just launches the `calamares` binary with the Venom snake icon.
+installer_icon = root / "airootfs/etc/skel/Desktop/install-venom.desktop"
+assert installer_icon.exists(), "Live desktop installer icon is missing"
+_installer_text = installer_icon.read_text(encoding="utf-8")
+assert "Name=Instalar o Venom OS" in _installer_text, "Installer icon must be named Instalar o Venom OS"
+assert "Exec=calamares" in _installer_text, "Installer icon must launch calamares"
+assert "Icon=venom" in _installer_text, "Installer icon must use the Venom snake icon"
+# Git stores every file as 0644 and mkarchiso copies airootfs with those
+# modes — but Calamares shellprocess execs venom-pacstrap and
+# venom-apply-desktop directly (no shell), and venom-os-release is guarded
+# by [[ -x ]]. Without a build-time chmod the install itself would fail
+# with Permission denied (found in the pre-build verification of Dec 6).
+assert "chmod 0755 /usr/local/bin/venom" in customize_text, "customize_airootfs.sh must chmod the Venom scripts executable in the live ISO"
+assert '"/usr/local/bin/venom-pacstrap' in (root / "calamares/modules/pacstrap.conf").read_text(encoding="utf-8"), "Calamares pacstrap step must run venom-pacstrap (installs Venom, never bare Arch)"
+assert '"/usr/local/bin/venom-apply-desktop' in (root / "calamares/modules/venom-desktop.conf").read_text(encoding="utf-8"), "Calamares desktop step must run venom-apply-desktop (applies the Venom look)"
+# The Venom monitor replaces the XFCE one: the generic "Sobre o Xfce"
+# entry (xfce4-about.desktop, from libxfce4ui) is hidden with NoDisplay
+# in the live system (customize) and in the installed system (pacstrap),
+# so the menu shows only "Sobre o Venom OS" as the system information.
+assert "about_desktop=/usr/share/applications/xfce4-about.desktop" in customize_text, "customize_airootfs.sh must hide the generic XFCE About entry in the live system"
+assert "$target_root/usr/share/applications/xfce4-about.desktop" in pacstrap_script, "venom-pacstrap must hide the generic XFCE About entry in the installed system too"
 
 # --- Venom XFCE bottom bar, desktop icons and Thunar actions (skel) ---
 # Authored fresh for Venom; no BigCommunity files were copied.
@@ -559,26 +673,32 @@ assert '<property name="length" type="uint" value="100"/>' in panel, "Panel must
 for plugin in ("whiskermenu", "docklike", "launcher", "separator", "notification-plugin", "systray", "pulseaudio", "power-manager-plugin", "clipman", "clock", "showdesktop"):
     assert f'value="{plugin}"' in panel, f"Panel is missing plugin {plugin}"
 assert 'value="%R"' in panel, "Clock must use 24h format (%R)"
-# Big Linux icon spacing: systray icons 22px (square + symbolic) in the
-# 40px bar, so the tray never crowds the dock icons.
-assert '<property name="icon-size" type="int" value="22"/>' in panel, "Systray icons must be 22px (Big Linux spacing)"
+# Uniform tray icons (Carlos, Dec 6, 2026): the bell, battery, volume,
+# clipman and tray items must ALL be the same size — SMALL and neat
+# (22px; 30px was tried live and Carlos rejected it as too giant/ugly).
+# The panel icon-size is 22 (not automatic ~24px) and the systray is 22 too.
+assert '<property name="icon-size" type="uint" value="22"/>' in panel, "Panel icon-size must be 22px so all tray icons are the same small size"
+assert '<property name="icon-size" type="int" value="22"/>' in panel, "Systray icons must be 22px (same small size as the other tray icons)"
 assert '<property name="square-icons" type="bool" value="true"/>' in panel, "Systray icons must be square"
 assert '<property name="symbolic-icons" type="bool" value="true"/>' in panel, "Systray icons must be symbolic"
+# Battery tray look, copied from Big Linux Community (Dec 6, 2026):
+# icon only (no percentage label) and no legacy systray icon of its own,
+# so the panel plugin is the only battery icon. Their tray look is
+# otherwise the bigicons-papient-dark icon theme (package
+# bigicons-papient, BigLinux GitLab) — installed since Carlos approved it
+# (Dec 6, 2026) — but the active theme is Venom's own BLUE overlay on
+# top of it (Carlos chose the blue version, Dec 6, 2026): see the
+# installed manifest, build-aur-packages.sh and the IconThemeName and
+# overlay asserts above.
+pm_path = root / "airootfs/etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-power-manager.xml"
+assert pm_path.exists(), "xfce4-power-manager config is missing (battery tray look)"
+pm = pm_path.read_text(encoding="utf-8")
+assert '<property name="show-tray-icon" type="bool" value="false"/>' in pm, "Power manager must not show its own legacy systray icon (panel plugin is the only battery)"
+assert '<property name="show-panel-label" type="int" value="0"/>' in pm, "Battery must show as icon only, with no percentage label"
 assert "loja-venom.desktop" in panel, "Whisker favorites must include Loja Venom (loja-venom.desktop), not Pamac"
 assert "com.shellyorg.shelly.desktop" not in panel, "Whisker favorites must not include Shelly's own desktop file (the store is Loja Venom)"
 assert "ferdium.desktop" in panel, "Whisker favorites must include Ferdium (WhatsApp and other chats)"
 # Organized Whisker menu (not the jumbled defaults): fixed size, one clean
-# Shelly's own menu entry must be hidden — but NOT by a static file in
-# airootfs/usr/share/applications: mkarchiso copies airootfs into the live
-# root before pacstrap, so the shelly package then refuses to install
-# ("com.shellyorg.shelly.desktop exists in filesystem", run #107). The
-# hiding is applied in customize_airootfs.sh after the package is
-# installed, and venom-pacstrap copies the hidden file into the installed
-# system from the live root.
-shelly_override = root / "airootfs/usr/share/applications/com.shellyorg.shelly.desktop"
-assert not shelly_override.exists(), "Shelly menu-entry override must NOT ship as a static airootfs file (it breaks pacstrap; hide it in customize_airootfs.sh instead)"
-assert "com.shellyorg.shelly.desktop" in customize_text, "customize_airootfs.sh must hide Shelly's own menu entry"
-assert "NoDisplay=true" in customize_text, "Shelly's own menu entry must be hidden (NoDisplay=true) in customize_airootfs.sh"
 # line per favorite, no "Recently Used" page, search top / categories right /
 # commands bottom, categories sorted, no hover-switching.
 for prop, val in (("menu-width", "980"), ("menu-height", "650"), ("menu-opacity", "100"),
@@ -618,6 +738,11 @@ assert 'name="show-home" type="bool" value="true"' in desktop, "Desktop must sho
 assert 'name="show-trash" type="bool" value="true"' in desktop, "Desktop must show the Trash icon"
 assert "venom" in desktop.lower(), "Desktop config must use Venom branding"
 assert "forja" not in desktop.lower(), "Desktop config must not contain the old distro name"
+# Venom wallpaper (Carlos, Dec 6, 2026): blue snake face on pure black,
+# centred. The desktop must point at the wallpaper file (zoomed) so the
+# live and installed desktops show it instead of the stock XFCE image.
+assert 'name="image-path" type="string" value="/usr/share/backgrounds/venom/venom-wallpaper.png"' in desktop, "Desktop must use the Venom wallpaper"
+assert 'name="image-style" type="int" value="5"' in desktop, "Desktop wallpaper must be zoomed (image-style 5)"
 
 uca_path = root / "airootfs/etc/skel/.config/Thunar/uca.xml"
 assert uca_path.exists(), "Thunar custom actions are missing"
@@ -674,9 +799,18 @@ branding_path = root / "calamares/branding/venom/branding.desc"
 assert branding_path.exists(), "Venom Calamares branding is missing"
 branding = yaml.safe_load(branding_path.read_text())
 assert branding.get("componentName") == "venom", "Branding componentName must be venom"
-assert branding.get("productName") == "Venom OS", "Branding productName must be Venom OS"
-assert branding.get("productLogo") == "venom-logo.png", "Branding must use the Venom sidebar logo"
-assert branding.get("productIcon") == "venom-icon.png", "Branding must use the Venom snake icon"
+# Calamares 3.4 format: names under strings:, images under images: (the
+# old flat top-level keys are legacy). The slideshow key must exist:
+# Calamares 3.4.2 fails on a missing slideshow (QEMU retest of build #117,
+# Dec 6, 2026); ours is a single-image list (the logo), no QML needed.
+_strings = branding.get("strings", {})
+_images = branding.get("images", {})
+assert _strings.get("productName") == "Venom OS", "Branding strings.productName must be Venom OS"
+assert _images.get("productLogo") == "venom-logo.png", "Branding must use the Venom sidebar logo"
+assert _images.get("productIcon") == "venom-icon.png", "Branding must use the Venom snake icon"
+assert "productName" not in branding, "Branding must use the Calamares 3.4 strings: map, not the legacy flat productName key"
+assert "productLogo" not in branding and "productIcon" not in branding, "Branding must use the Calamares 3.4 images: map, not legacy flat image keys"
+assert branding.get("slideshow"), "Branding must define a slideshow (Calamares 3.4.2 fails without one)"
 for logo_file in ("venom-logo.png", "venom-icon.png"):
     logo_path = root / "calamares/branding/venom" / logo_file
     assert logo_path.exists() and logo_path.stat().st_size > 0, f"Branding logo file {logo_file} is missing"
@@ -693,7 +827,21 @@ for workflow_file in (".github/workflows/build-iso.yml", ".github/workflows/stat
     workflow_text = (root / workflow_file).read_text()
     assert "base64 -d calamares/branding/venom/venom-logo.png.b64" in workflow_text, f"{workflow_file} must decode the Venom logo before the check"
     assert "base64 -d calamares/branding/venom/venom-icon.png.b64" in workflow_text, f"{workflow_file} must decode the Venom icon before the check"
-assert "productWallpaper" not in branding, "Branding must not reference a wallpaper file that does not exist"
+
+# Venom wallpaper (Carlos, Dec 6, 2026): blue snake face on pure black.
+# Same base64 transport as the branding logos; the workflows decode it
+# before the check runs, and venom-pacstrap copies it into the installed
+# system (applications loop).
+wallpaper_path = root / "airootfs/usr/share/backgrounds/venom/venom-wallpaper.png"
+assert wallpaper_path.exists() and wallpaper_path.stat().st_size > 0, "Venom wallpaper file is missing"
+wallpaper_b64 = root / "airootfs/usr/share/backgrounds/venom/venom-wallpaper.png.b64"
+assert wallpaper_b64.exists(), "Encoded wallpaper is missing"
+assert _b64.b64decode(wallpaper_b64.read_text()) == wallpaper_path.read_bytes(), "Encoded wallpaper .b64 does not match venom-wallpaper.png"
+assert "usr/share/backgrounds/venom/venom-wallpaper.png" in pacstrap_script, "venom-pacstrap must copy the Venom wallpaper into the installed system"
+for workflow_file in (".github/workflows/build-iso.yml", ".github/workflows/static-checks.yml"):
+    workflow_text = (root / workflow_file).read_text()
+    assert "base64 -d airootfs/usr/share/backgrounds/venom/venom-wallpaper.png.b64" in workflow_text, f"{workflow_file} must decode the Venom wallpaper before the check"
+assert "productWallpaper" not in branding and "productWallpaper" not in _images, "Branding must not reference a wallpaper file that does not exist"
 assert "calamares/branding" in build_script, "build-iso.sh must copy the Calamares branding into the live ISO"
 
 # The new script must be executable in the ISO image.
