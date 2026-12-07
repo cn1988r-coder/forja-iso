@@ -6,6 +6,24 @@ printf 'aurbuilder ALL=(ALL) NOPASSWD: ALL\n' >/etc/sudoers.d/aurbuilder
 chmod 440 /etc/sudoers.d/aurbuilder
 chown -R aurbuilder:aurbuilder /tmp/aurbuild
 
+# Resilient source downloads for makepkg. Codeberg, which hosts the
+# Calamares source tarball, returned HTTP 504s and reset HTTP/2 streams
+# mid-download, failing build #121 three times in a row (Dec 7, 2026) —
+# the stock download agent gives up after a couple of tries. Override
+# the download agents in the builder's makepkg.conf with curl in
+# resume mode and many retries on all errors, so a flaky source host
+# cannot kill the build; makepkg still verifies every file's sha256
+# from the PKGBUILD after downloading it.
+cat > /home/aurbuilder/.makepkg.conf <<'MAKEPKG_EOF'
+DLAGENTS=('file::/usr/bin/curl -qgC - -o %o %u'
+          'ftp::/usr/bin/curl -qgfC - --ftp-pasv --retry 20 --retry-delay 5 --retry-all-errors -o %o %u'
+          'http::/usr/bin/curl -qgfC - --retry 20 --retry-delay 5 --retry-all-errors -o %o %u'
+          'https::/usr/bin/curl -qgfC - --retry 20 --retry-delay 5 --retry-all-errors -o %o %u'
+          'rsync::/usr/bin/rsync --no-motd -z %u %o'
+          'scp::/usr/bin/scp -C %u %o')
+MAKEPKG_EOF
+chown aurbuilder:aurbuilder /home/aurbuilder/.makepkg.conf
+
 build_aur() {
   local pkg="$1"
   su - aurbuilder -c "cd /tmp/aurbuild && git clone --depth 1 https://aur.archlinux.org/${pkg}.git ${pkg} && cd ${pkg} && makepkg --syncdeps --noconfirm"
