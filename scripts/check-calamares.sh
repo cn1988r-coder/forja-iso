@@ -945,17 +945,17 @@ assert "network*.svg" in customize_text and "bluetooth*.svg" in customize_text, 
 # The new script must be executable in the ISO image.
 assert '["/usr/local/bin/venom-apply-desktop"]="0:0:755"' in profiledef_text, "profiledef must mark venom-apply-desktop executable"
 
-# --- 24-hour download link: both delivery paths must expire in 24h ---
-# GitHub artifact (retention-days: 1) and the public bashupload link
-# (X-Expiration-Seconds: 86400). The checksum must go into the artifact
-# folder too, so the artifact really contains ISO + checksum.
+# --- Delivery: the build ends at the GitHub artifact (expires in 1
+# day); the public 24-hour link is created OUTSIDE the build by Muse
+# (storage.to), because the old in-workflow bashupload step hung the
+# run for hours (build #127) and bashupload truncates downloads
+# (proven Dec 5, 2026). The checksum must go into the artifact folder
+# too, so the artifact really contains ISO + checksum.
 build_workflow = (root / ".github/workflows/build-iso.yml").read_text()
 assert "retention-days: 1" in build_workflow, "GitHub artifact must expire after 1 day"
-assert "X-Expiration-Seconds: 86400" in build_workflow, "Public link must expire after 86400 seconds (24h)"
 assert "name: venom-iso" in build_workflow, "Artifact must be named venom-iso"
 assert "tee scripts/out/SHA256SUMS" in build_workflow, "Checksum must be written into scripts/out so it goes into the artifact"
-assert "https://bashupload.app" in build_workflow, "Public link must upload to bashupload.app"
-assert "--retry" in build_workflow and "--max-time" in build_workflow, "Public link upload must retry and have a max time so it cannot hang forever"
+assert "bashupload" not in build_workflow, "bashupload must stay out of the build (broken host: truncates downloads and hangs the run)"
 
 print("Package, XFCE, Firefox, Shelly, Calamares configuration and AUR repository checks passed.")
 PY
