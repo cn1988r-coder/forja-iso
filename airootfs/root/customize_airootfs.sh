@@ -53,6 +53,40 @@ if [[ -f /home/liveuser/Desktop/install-venom.desktop ]]; then
   chmod 0755 /home/liveuser/Desktop/install-venom.desktop
 fi
 
+# The executable bit alone does NOT make xfdesktop 4.20 trust the
+# launcher: it also requires the GVFS metadata attribute
+# metadata::xfce-exe-checksum holding the sha256 of the .desktop file,
+# and shows the "untrusted application launcher" dialog without it
+# (build #120 still showed the dialog with the chmod in place — QEMU
+# test, Dec 7, 2026). This is the recipe Ubuntu's casper uses for the
+# Xubuntu installer icon (casper commit e910c277, fixing Launchpad bug
+# 2054835): set ONLY the checksum (no metadata::trusted — that is the
+# Nautilus mechanism, not xfdesktop's), as the live user, on a private
+# session bus, before any user session exists. It must run AFTER the
+# chmod block above because the checksum covers the final file bytes
+# (Exec=pkexec calamares), and the value is read back and verified —
+# a mismatch fails the build loudly instead of shipping an installer
+# icon that opens a warning dialog. runuser keeps root's environment,
+# so HOME is set explicitly: gio writes the metadata database under
+# $HOME/.local/share/gvfs-metadata.
+if [[ -f /home/liveuser/Desktop/install-venom.desktop ]]; then
+  _venom_launcher_sum=$(sha256sum /home/liveuser/Desktop/install-venom.desktop | cut -d ' ' -f 1)
+  if ! runuser -u liveuser -- env HOME=/home/liveuser dbus-run-session -- \
+      gio set /home/liveuser/Desktop/install-venom.desktop \
+      metadata::xfce-exe-checksum "$_venom_launcher_sum"; then
+    echo "ERROR: could not seed xfce-exe-checksum for the installer launcher" >&2
+    exit 1
+  fi
+  _venom_launcher_readback=$(runuser -u liveuser -- env HOME=/home/liveuser dbus-run-session -- \
+    gio info /home/liveuser/Desktop/install-venom.desktop 2>/dev/null \
+    | sed -n 's/.*metadata::xfce-exe-checksum: //p')
+  if [[ $_venom_launcher_readback != "$_venom_launcher_sum" ]]; then
+    echo "ERROR: xfce-exe-checksum read-back mismatch (got '${_venom_launcher_readback}', want '${_venom_launcher_sum}')" >&2
+    exit 1
+  fi
+  unset _venom_launcher_sum _venom_launcher_readback
+fi
+
 # Clipman panel plugin: the panel looks the plugin up by .desktop
 # filename, and the package ships xfce4-clipman-plugin.desktop, not
 # clipman.desktop — so plugin-9 ("clipman") never loads and the panel
@@ -106,13 +140,14 @@ fi
 _venom_status_src=/usr/share/icons/Papirus-Dark/22x22/symbolic/status
 _venom_apps_src=/usr/share/icons/hicolor/16x16/apps
 _venom_devices_src=/usr/share/icons/Papirus-Dark/16x16/devices
-for _venom_dir in "$_venom_status_src" "$_venom_apps_src" "$_venom_devices_src"; do
+_venom_devsym_src=/usr/share/icons/Papirus-Dark/22x22/symbolic/devices
+for _venom_dir in "$_venom_status_src" "$_venom_apps_src" "$_venom_devices_src" "$_venom_devsym_src"; do
   if [[ ! -d $_venom_dir ]]; then
     echo "ERROR: Venom overlay source dir is missing: $_venom_dir" >&2
     exit 1
   fi
 done
-install -d /usr/share/icons/venom/22x22/symbolic/status /usr/share/icons/venom/16x16/apps /usr/share/icons/venom/16x16/devices
+install -d /usr/share/icons/venom/22x22/symbolic/status /usr/share/icons/venom/22x22/symbolic/devices /usr/share/icons/venom/16x16/apps /usr/share/icons/venom/16x16/devices
 shopt -s nullglob
 _venom_copied=0
 # Papirus symbolic files use a 5-color stylesheet (#dfdfdf light gray,
@@ -143,6 +178,20 @@ for _venom_src in "$_venom_status_src"/notification*.svg \
     > "/usr/share/icons/venom/22x22/symbolic/status/$(basename "$_venom_src")"
   _venom_copied=$((_venom_copied + 1))
 done
+# The tray's wired-network icon is requested as network-wired-symbolic
+# in the DEVICES context, not Status (proven by Gtk.IconTheme lookups in
+# the #120 live session, Dec 7, 2026: it resolved to the parent theme
+# because the overlay had no 22x22/symbolic/devices dir at all). Copy
+# the devices-context network*/bluetooth* families the same way, so the
+# venom theme is the source of every tray glyph name the applets use.
+for _venom_src in "$_venom_devsym_src"/network*.svg \
+                 "$_venom_devsym_src"/bluetooth*.svg; do
+  sed -e 's/#dfdfdf/#2588ff/g' -e 's/#4285f4/#2588ff/g' \
+      -e 's/#ff9800/#2588ff/g' -e 's/#4caf50/#2588ff/g' \
+      -e 's/#f44336/#2588ff/g' -e 's/#444444/#2588ff/g' "$_venom_src" \
+    > "/usr/share/icons/venom/22x22/symbolic/devices/$(basename "$_venom_src")"
+  _venom_copied=$((_venom_copied + 1))
+done
 # clipman-symbolic is an Inkscape-authored hicolor icon: only its light
 # fill (#bebebe) becomes Venom blue; its dark lines stay dark.
 if [[ -f $_venom_apps_src/clipman-symbolic.svg ]]; then
@@ -165,15 +214,15 @@ shopt -u nullglob
 if [[ $_venom_copied -eq 0 ]]; then
   echo "ERROR: Venom overlay generated 0 tray icons, aborting" >&2
   exit 1
-elif [[ $_venom_copied -ne 281 ]]; then
-  echo "Warning: Venom overlay generated $_venom_copied of 281 tray icons (expected 281)" >&2
+elif [[ $_venom_copied -ne 287 ]]; then
+  echo "Warning: Venom overlay generated $_venom_copied of 287 tray icons (expected 287)" >&2
 fi
 cat > /usr/share/icons/venom/index.theme <<'VENOM_THEME'
 [Icon Theme]
 Name=Venom
 Comment=Venom OS icon theme
 Inherits=bigicons-papient-dark
-Directories=22x22/symbolic/status,16x16/apps,16x16/devices
+Directories=22x22/symbolic/status,22x22/symbolic/devices,16x16/apps,16x16/devices
 
 # Venom differentiation (Carlos, Dec 6, 2026): the tray icons are the
 # BigCommunity theme's icons recolored to Venom blue #2588ff, so the
@@ -182,6 +231,11 @@ Directories=22x22/symbolic/status,16x16/apps,16x16/devices
 
 [22x22/symbolic/status]
 Context=Status
+Size=22
+Type=Fixed
+
+[22x22/symbolic/devices]
+Context=Devices
 Size=22
 Type=Fixed
 
@@ -195,25 +249,32 @@ Context=Devices
 Size=16
 Type=Fixed
 VENOM_THEME
-unset _venom_status_src _venom_apps_src _venom_devices_src _venom_dir _venom_src _venom_copied
+unset _venom_status_src _venom_apps_src _venom_devices_src _venom_devsym_src _venom_dir _venom_src _venom_copied
 
-# Venom wallpaper fallback (build #120): xfdesktop 4.20 falls back to
-# /usr/share/backgrounds/xfce/xfce-blue.jpg when the monitor name in the
-# backdrop config does not match the real output — the skel and /etc/xdg
-# configs set image-path only under monitor0, but the real output is
-# Virtual-1 (QEMU) / eDP-1 / HDMI-1 (real hardware), so the live session
-# of build #119 showed the stock XFCE wallpaper on first boot. Make the
-# fallback itself the Venom wallpaper: decode the genuine JPEG of the
-# snake (same art as venom-wallpaper.png) over the stock xfce-blue.jpg.
-# It MUST be a real JPEG — raw PNG bytes at a .jpg path render black
-# (proven in the QEMU retest of build #119). The .b64 is the transport
-# (the GitHub web UI cannot carry binaries); the check script verifies
-# it decodes to a genuine JPEG. If the .b64 is missing the stock
-# wallpaper stays, and the session-start hook (venom-wallpaper, XDG
-# autostart) still sets the real monitor's image-path.
+# Venom wallpaper fallbacks: when a monitor has no backdrop configured,
+# xfdesktop 4.20.2 renders /usr/share/backgrounds/xfce/xfce-x.svg — NOT
+# xfce-blue.jpg as assumed when build #120 shipped (proven in the #120
+# QEMU test, Dec 7, 2026: the snake JPEG sat correctly in xfce-blue.jpg
+# and every fresh boot still showed the stock xfce-x.svg). So replace
+# the files xfdesktop actually falls back to with the Venom snake:
+# xfce-x.svg and xfce-teal.svg become SVGs that embed the snake JPEG
+# full-bleed, and xfce-blue.jpg keeps the genuine JPEG (harmless, and
+# older render paths use it). The xfce-blue.jpg content MUST be a real
+# JPEG — raw PNG bytes at a .jpg path render black (proven in the QEMU
+# retest of build #119). The .b64 is the transport (the GitHub web UI
+# cannot carry binaries); the check script verifies it decodes to a
+# genuine JPEG. If the .b64 is missing the stock wallpaper stays, and
+# the session-start hook (venom-wallpaper, XDG autostart) still sets
+# the real monitor's last-image.
 if [[ -f /usr/share/backgrounds/venom/snake.jpg.b64 ]]; then
   install -d /usr/share/backgrounds/xfce
   base64 -d /usr/share/backgrounds/venom/snake.jpg.b64 > /usr/share/backgrounds/xfce/xfce-blue.jpg
+  _venom_snake_b64=$(base64 -w0 /usr/share/backgrounds/xfce/xfce-blue.jpg)
+  for _venom_stock_svg in xfce-x.svg xfce-teal.svg; do
+    printf '<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice"><image width="1920" height="1080" href="data:image/jpeg;base64,%s"/></svg>\n' \
+      "$_venom_snake_b64" > "/usr/share/backgrounds/xfce/$_venom_stock_svg"
+  done
+  unset _venom_snake_b64 _venom_stock_svg
 else
   echo "Warning: Venom wallpaper fallback is missing: /usr/share/backgrounds/venom/snake.jpg.b64" >&2
 fi
@@ -297,7 +358,7 @@ cat > /etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xfwm4.xml <<'XFWM4'
     <property name="theme" type="string" value="Materia-dark"/>
     <property name="title_font" type="string" value="Noto Sans Bold 10"/>
     <!-- Modern look: compositing on, with shadows and smooth window handling,
-         instead of the flat, uncomposited stock XFCE look. -->
+         instead of the flat, uncomposited stock look. -->
     <property name="use_compositing" type="bool" value="true"/>
     <property name="compositing_opacity" type="int" value="100"/>
     <property name="show_dock_shadow" type="bool" value="true"/>
