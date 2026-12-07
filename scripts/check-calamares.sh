@@ -356,11 +356,13 @@ assert "groupadd -r autologin" in customize_text and "usermod -aG autologin live
 assert "20-venom-session.conf" in pacstrap_script, "venom-pacstrap must write the LightDM session drop-in into the installed target"
 assert "printf '[Seat:*]\\nuser-session=xfce\\n'" in pacstrap_script, "Installed session drop-in must pin user-session=xfce (X11, not xfce-wayland)"
 # The Settings desktop file is `xfce-settings-manager.desktop` (no "4"):
-# the panel's launcher plugin has that file as its only item, and with the
-# wrong name it fails to load and the panel shows a "(null)" plugin error
-# at first boot (proven in the QEMU test of build #116).
+# with the wrong name the Whisker favorite fails to load (proven in the
+# QEMU test of build #116, when the panel's launcher plugin had the wrong
+# name and the panel showed a "(null)" plugin error at first boot). The
+# gear is referenced once (Whisker favorite) — the separate launcher plugin
+# (was plugin-3) is gone: the gear is a Docklike pinned icon now.
 _panel_text = (root / "airootfs/etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml").read_text()
-assert _panel_text.count("xfce-settings-manager.desktop") == 2, "Panel must reference the Settings app twice (Whisker favorite + launcher item) as xfce-settings-manager.desktop"
+assert _panel_text.count("xfce-settings-manager.desktop") == 1, "Panel must reference the Settings app once (Whisker favorite) as xfce-settings-manager.desktop"
 assert "xfce4-settings-manager.desktop" not in _panel_text, "Panel must not reference xfce4-settings-manager.desktop (that file does not exist; it is xfce-settings-manager.desktop)"
 # Venom wallpaper (Carlos, Dec 6, 2026): the blue snake face on pure
 # black is now the desktop background — image-style 5 (zoomed) with the
@@ -374,7 +376,7 @@ assert 'name="image-path" type="string" value="/usr/share/backgrounds/venom/veno
 # container); xfconf kept only the empty one, so the panel read NULL for
 # the first plugin and halted all plugin loading (empty panel). Each
 # plugin-N must be defined exactly once, value + sub-properties nested.
-for _n in (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11):
+for _n in (1, 2, 4, 5, 6, 7, 8, 9, 10, 11):
     assert _panel_text.count(f'name="plugin-{_n}"') == 1, f"Panel must define plugin-{_n} exactly once (no duplicate empty container)"
 # Clipman: the panel looks the plugin up by .desktop filename, and the
 # package ships xfce4-clipman-plugin.desktop, not clipman.desktop — so
@@ -487,7 +489,6 @@ assert "xfwm4.xml" in customize_text, "xfwm4 compositing config is missing from 
 assert "use_compositing" in customize_text, "xfwm4 compositing must be enabled in customize_airootfs.sh"
 assert "pt_BR.UTF-8" in customize_text and "LANG=pt_BR.UTF-8" in customize_text, "Live pt-BR locale is missing from customize_airootfs.sh"
 assert "KEYMAP=br-abnt2" in customize_text, "Live console keymap br-abnt2 is missing from customize_airootfs.sh"
-
 # Brazilian-only: every other UTF-8 locale line is commented out before
 # pt_BR is enabled, so no other language is installed on the live ISO.
 assert "s/^[^#].*UTF-8/#&/" in customize_text, "Live ISO must disable all non-Brazilian locales in customize_airootfs.sh"
@@ -653,6 +654,15 @@ assert "Icon=venom" in _installer_text, "Installer icon must use the Venom snake
 # by [[ -x ]]. Without a build-time chmod the install itself would fail
 # with Permission denied (found in the pre-build verification of Dec 6).
 assert "chmod 0755 /usr/local/bin/venom" in customize_text, "customize_airootfs.sh must chmod the Venom scripts executable in the live ISO"
+# The installer launcher must be executable in the live system: a
+# non-executable .desktop file on the Desktop makes XFCE show the
+# "untrusted application launcher" dialog and Calamares never opens
+# (QEMU retest of build #119, Dec 6, 2026). Git stores every file as
+# 0644, so customize_airootfs.sh sets +x on the skel copy and on the
+# live user's copy at build time.
+assert "chmod 0755 /etc/skel/Desktop/install-venom.desktop" in customize_text, "customize_airootfs.sh must make the installer launcher executable in the live system (skel copy)"
+assert "chmod 0755 /home/liveuser/Desktop/install-venom.desktop" in customize_text, "customize_airootfs.sh must make the installer launcher executable in the live system (live-user copy)"
+assert "s/#444444/#2588ff/g" in customize_text, "Venom overlay generation must recolor the ColorScheme-Text #444444 (6 icons use it as the main color, the rest use #dfdfdf)"
 assert '"/usr/local/bin/venom-pacstrap' in (root / "calamares/modules/pacstrap.conf").read_text(encoding="utf-8"), "Calamares pacstrap step must run venom-pacstrap (installs Venom, never bare Arch)"
 assert '"/usr/local/bin/venom-apply-desktop' in (root / "calamares/modules/venom-desktop.conf").read_text(encoding="utf-8"), "Calamares desktop step must run venom-apply-desktop (applies the Venom look)"
 # The Venom monitor replaces the XFCE one: the generic "Sobre o Xfce"
@@ -670,8 +680,12 @@ panel = panel_path.read_text(encoding="utf-8")
 assert 'value="p=8' in panel, "Panel must be at the bottom (p=8)"
 assert '<property name="size" type="uint" value="40"/>' in panel, "Panel must be 40px"
 assert '<property name="length" type="uint" value="100"/>' in panel, "Panel must be full width"
-for plugin in ("whiskermenu", "docklike", "launcher", "separator", "notification-plugin", "systray", "pulseaudio", "power-manager-plugin", "clipman", "clock", "showdesktop"):
+for plugin in ("whiskermenu", "docklike", "separator", "notification-plugin", "systray", "pulseaudio", "power-manager-plugin", "clipman", "clock", "showdesktop"):
     assert f'value="{plugin}"' in panel, f"Panel is missing plugin {plugin}"
+# No separate launcher plugin (was plugin-3, the Settings gear): the gear
+# is a Docklike pinned icon (docklike-2.rc), so its window groups under it
+# instead of duplicating beside it (QEMU retest of build #119, Dec 6, 2026).
+assert 'value="launcher"' not in panel, "Panel must not use a separate launcher plugin (pinned apps live in Docklike)"
 assert 'value="%R"' in panel, "Clock must use 24h format (%R)"
 # Uniform tray icons (Carlos, Dec 6, 2026): the bell, battery, volume,
 # clipman and tray items must ALL be the same size — SMALL and neat
@@ -705,19 +719,30 @@ for prop, val in (("menu-width", "980"), ("menu-height", "650"), ("menu-opacity"
                   ("recent-items-max", "0"), ("view-mode", "1"), ("default-category", "0"),
                   ("launcher-icon-size", "3"), ("category-icon-size", "0")):
     assert f'<property name="{prop}" type="int" value="{val}"/>' in panel, f"Whisker menu must set {prop}={val}"
+# Whiskermenu 2.10.1 layout (proven in the QEMU retest of build #119,
+# Dec 6, 2026 — three live combinations were tried): categories-alternate
+# reads the opposite way from its name (true = categories on the LEFT,
+# false = RIGHT); commands-alternate=false puts the command buttons on the
+# same row as the user profile, true moves them up next to the search box;
+# profile-alternate=true moves the profile AND the command buttons to the
+# bottom. The design (search top, commands bottom, categories right) needs
+# categories-alternate=false, commands-alternate=false and
+# profile-alternate=true — do not "fix" these back.
 for prop in ("launcher-show-name", "category-show-name", "sort-categories",
              "show-command-settings", "show-command-lockscreen", "show-command-logout",
              "show-command-shutdown", "show-button-icon",
-             "position-categories-alternate"):
+             "position-profile-alternate"):
     assert f'<property name="{prop}" type="bool" value="true"/>' in panel, f"Whisker menu must set {prop}=true"
 for prop in ("launcher-show-description", "hover-switch-category", "favorites-in-recent",
-             "position-search-alternate", "position-commands-alternate",
+             "position-search-alternate", "position-categories-alternate",
+             "position-commands-alternate",
              "position-categories-horizontal",
-             "position-profile-alternate", "stay-on-focus-out",
+             "stay-on-focus-out",
              "show-command-switchuser", "show-command-restart"):
     assert f'<property name="{prop}" type="bool" value="false"/>' in panel, f"Whisker menu must set {prop}=false"
 docklike = (root / "airootfs/etc/skel/.config/xfce4/panel/docklike-2.rc").read_text()
 assert "ferdium" in docklike, "Docklike Taskbar must pin Ferdium"
+assert "xfce4-settings-manager" in docklike, "Docklike Taskbar must pin the Settings gear (xfce4-settings-manager)"
 assert 'value="shelly.desktop"' not in panel, "Whisker favorites must use the Loja Venom desktop file loja-venom.desktop, not shelly.desktop"
 assert "pamac" not in panel.lower(), "Whisker favorites must not include Pamac"
 for forbidden in ("brave", "ashyterm", "plank", "comm-menu", "forja", "bigcommunity", "big-comm"):
@@ -726,7 +751,7 @@ for forbidden in ("brave", "ashyterm", "plank", "comm-menu", "forja", "bigcommun
 docklike_path = root / "airootfs/etc/skel/.config/xfce4/panel/docklike-2.rc"
 assert docklike_path.exists(), "Docklike pinned-apps config is missing"
 docklike = docklike_path.read_text(encoding="utf-8")
-assert "pinned=thunar;firefox;xfce4-terminal" in docklike, "Docklike must pin thunar;firefox;xfce4-terminal"
+assert "pinned=thunar;firefox;xfce4-terminal;ferdium;xfce4-settings-manager" in docklike, "Docklike must pin thunar;firefox;xfce4-terminal;ferdium;xfce4-settings-manager"
 assert "brave" not in docklike and "ashyterm" not in docklike, "Docklike must not pin Brave or ashyterm"
 assert "forceIconSize=false" in docklike, "Docklike must not force a fixed icon size (icons scale with the 40px panel, like Big Linux)"
 assert "showPreviews=true" in docklike, "Docklike must show window previews on hover"
@@ -743,6 +768,15 @@ assert "forja" not in desktop.lower(), "Desktop config must not contain the old 
 # live and installed desktops show it instead of the stock XFCE image.
 assert 'name="image-path" type="string" value="/usr/share/backgrounds/venom/venom-wallpaper.png"' in desktop, "Desktop must use the Venom wallpaper"
 assert 'name="image-style" type="int" value="5"' in desktop, "Desktop wallpaper must be zoomed (image-style 5)"
+# System-wide desktop default (build #120): the Venom wallpaper must also
+# be the default in /etc/xdg, so a fresh user/session gets it even if the
+# skel copy is not applied in time — the live session of build #119 showed
+# the stock XFCE wallpaper on first boot.
+xdg_desktop_path = root / "airootfs/etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfce4-desktop.xml"
+assert xdg_desktop_path.exists(), "System-wide xfce4-desktop default is missing (Venom wallpaper)"
+xdg_desktop = xdg_desktop_path.read_text(encoding="utf-8")
+assert 'name="image-path" type="string" value="/usr/share/backgrounds/venom/venom-wallpaper.png"' in xdg_desktop, "System-wide desktop default must set the Venom wallpaper"
+assert 'name="image-style" type="int" value="5"' in xdg_desktop, "System-wide desktop default wallpaper must be zoomed (image-style 5)"
 
 uca_path = root / "airootfs/etc/skel/.config/Thunar/uca.xml"
 assert uca_path.exists(), "Thunar custom actions are missing"
@@ -811,6 +845,18 @@ assert _images.get("productIcon") == "venom-icon.png", "Branding must use the Ve
 assert "productName" not in branding, "Branding must use the Calamares 3.4 strings: map, not the legacy flat productName key"
 assert "productLogo" not in branding and "productIcon" not in branding, "Branding must use the Calamares 3.4 images: map, not legacy flat image keys"
 assert branding.get("slideshow"), "Branding must define a slideshow (Calamares 3.4.2 fails without one)"
+# The style: map is REQUIRED: without it Calamares 3.4.2 exits 1 with
+# FATAL "invalid node: first invalid key: style" and the installer never
+# opens (proven in the QEMU retest of build #119, Dec 6, 2026).
+_style = branding.get("style", {})
+assert _style.get("sidebarBackground"), "Branding must define style.sidebarBackground (Calamares 3.4.2 fails without a style map)"
+assert _style.get("sidebarText"), "Branding must define style.sidebarText"
+assert _style.get("sidebarTextSelect"), "Branding must define style.sidebarTextSelect"
+assert _style.get("sidebarTextHighlight"), "Branding must define style.sidebarTextHighlight"
+# welcomeStyleCalamares is not a Calamares 3.4 key: with it present the
+# installer exits 1 with FATAL "invalid node: first invalid key: style"
+# (QEMU retest of build #119, Dec 6, 2026) and never opens.
+assert "welcomeStyleCalamares" not in branding, "Branding must not set welcomeStyleCalamares (Calamares 3.4.2 rejects it)"
 for logo_file in ("venom-logo.png", "venom-icon.png"):
     logo_path = root / "calamares/branding/venom" / logo_file
     assert logo_path.exists() and logo_path.stat().st_size > 0, f"Branding logo file {logo_file} is missing"
@@ -827,7 +873,6 @@ for workflow_file in (".github/workflows/build-iso.yml", ".github/workflows/stat
     workflow_text = (root / workflow_file).read_text()
     assert "base64 -d calamares/branding/venom/venom-logo.png.b64" in workflow_text, f"{workflow_file} must decode the Venom logo before the check"
     assert "base64 -d calamares/branding/venom/venom-icon.png.b64" in workflow_text, f"{workflow_file} must decode the Venom icon before the check"
-
 # Venom wallpaper (Carlos, Dec 6, 2026): blue snake face on pure black.
 # Same base64 transport as the branding logos; the workflows decode it
 # before the check runs, and venom-pacstrap copies it into the installed
@@ -843,6 +888,51 @@ for workflow_file in (".github/workflows/build-iso.yml", ".github/workflows/stat
     assert "base64 -d airootfs/usr/share/backgrounds/venom/venom-wallpaper.png.b64" in workflow_text, f"{workflow_file} must decode the Venom wallpaper before the check"
 assert "productWallpaper" not in branding and "productWallpaper" not in _images, "Branding must not reference a wallpaper file that does not exist"
 assert "calamares/branding" in build_script, "build-iso.sh must copy the Calamares branding into the live ISO"
+
+# --- Venom wallpaper fallback + session-start hook (build #120) ---
+# Root cause (QEMU retest of build #119, Dec 6, 2026): the skel and
+# /etc/xdg xfce4-desktop.xml set image-path only under monitor0, but the
+# real output is Virtual-1 (QEMU) / eDP-1 / HDMI-1 (real hardware), so
+# xfdesktop 4.20 falls back to /usr/share/backgrounds/xfce/xfce-blue.jpg.
+# Two mechanisms, both proven in the QEMU retest, make the snake render:
+# (a) a genuine JPEG of the snake at xfce-blue.jpg (raw PNG bytes at a
+# .jpg path render black); (b) a session-start hook that sets image-path
+# for the real monitor name via xfconf-query and reloads xfdesktop.
+# JPEG fallback: the JPEG travels as base64 (same transport as the
+# wallpaper PNG); customize_airootfs.sh decodes it over the stock
+# xfce-blue.jpg at build time, and venom-pacstrap copies the decoded
+# file into the installed system too.
+snake_b64 = root / "airootfs/usr/share/backgrounds/venom/snake.jpg.b64"
+assert snake_b64.exists(), "Encoded snake JPEG fallback is missing"
+_snake_jpg = _b64.b64decode(snake_b64.read_text())
+assert len(_snake_jpg) > 0 and _snake_jpg[:3] == b"\xff\xd8\xff", "Encoded snake fallback must decode to a genuine JPEG (JFIF magic), not PNG bytes"
+assert "snake.jpg.b64" in customize_text and "xfce-blue.jpg" in customize_text, "customize_airootfs.sh must decode the snake JPEG over the stock xfce-blue.jpg fallback"
+assert "usr/share/backgrounds/xfce/xfce-blue.jpg" in pacstrap_script, "venom-pacstrap must copy the snake JPEG fallback into the installed system"
+# Session-start hook: a script + XDG autostart entry (every user, live
+# and installed). The script must wait for the session, read the
+# connected output from xrandr, set image-path + image-style for that
+# monitor via xfconf-query and reload xfdesktop — and must never fail
+# the session (the JPEG fallback covers a hook failure).
+hook_script = root / "airootfs/usr/local/bin/venom-wallpaper"
+assert hook_script.exists(), "Venom wallpaper hook script is missing"
+_hook_text = hook_script.read_text(encoding="utf-8")
+assert "xfconf-query" in _hook_text and "xrandr" in _hook_text, "Wallpaper hook must use xrandr + xfconf-query to set the real monitor's wallpaper"
+assert "xfdesktop --reload" in _hook_text, "Wallpaper hook must reload xfdesktop after setting the wallpaper"
+assert "/usr/share/backgrounds/venom/venom-wallpaper.png" in _hook_text, "Wallpaper hook must set the Venom wallpaper image-path"
+assert "image-style" in _hook_text, "Wallpaper hook must set the wallpaper image-style"
+hook_desktop = root / "airootfs/etc/xdg/autostart/venom-wallpaper.desktop"
+assert hook_desktop.exists(), "Venom wallpaper autostart entry is missing"
+_hook_desktop_text = hook_desktop.read_text(encoding="utf-8")
+assert "Exec=/usr/local/bin/venom-wallpaper" in _hook_desktop_text, "Wallpaper autostart entry must run venom-wallpaper"
+assert "/usr/local/bin/venom-wallpaper" in pacstrap_script, "venom-pacstrap must copy the wallpaper hook script into the installed system"
+assert "etc/xdg/autostart/venom-wallpaper.desktop" in pacstrap_script, "venom-pacstrap must copy the wallpaper autostart entry into the installed system"
+# Tray blue (build #120): the systray network/bluetooth icons were
+# missing from the Venom overlay in #119 (0 of 194 network-*.svg and 0
+# of 5 bluetooth-*.svg), so nm-applet/blueman fell through to the gray
+# parent theme — the wired icon in the #119 tray is
+# network-wired-activated-symbolic (no network-wired-symbolic.svg
+# exists in Papirus-Dark). The overlay generation must copy them too.
+assert "network*.svg" in customize_text and "bluetooth*.svg" in customize_text, "customize_airootfs.sh must copy the systray network/bluetooth icons into the Venom overlay"
 
 # The new script must be executable in the ISO image.
 assert '["/usr/local/bin/venom-apply-desktop"]="0:0:755"' in profiledef_text, "profiledef must mark venom-apply-desktop executable"
@@ -867,3 +957,4 @@ bash -n scripts/build-iso.sh
 bash -n scripts/check-calamares.sh
 bash -n airootfs/usr/local/bin/venom-pacstrap
 bash -n airootfs/usr/local/bin/venom-apply-desktop
+bash -n airootfs/usr/local/bin/venom-wallpaper
