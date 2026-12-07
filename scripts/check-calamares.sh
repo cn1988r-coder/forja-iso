@@ -646,7 +646,7 @@ installer_icon = root / "airootfs/etc/skel/Desktop/install-venom.desktop"
 assert installer_icon.exists(), "Live desktop installer icon is missing"
 _installer_text = installer_icon.read_text(encoding="utf-8")
 assert "Name=Instalar o Venom OS" in _installer_text, "Installer icon must be named Instalar o Venom OS"
-assert "Exec=calamares" in _installer_text, "Installer icon must launch calamares"
+assert "Exec=pkexec calamares" in _installer_text, "Installer icon must launch calamares elevated via pkexec"
 assert "Icon=venom" in _installer_text, "Installer icon must use the Venom snake icon"
 # Git stores every file as 0644 and mkarchiso copies airootfs with those
 # modes — but Calamares shellprocess execs venom-pacstrap and
