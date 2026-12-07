@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# venom-wallpaper — Venom OS session-start wallpaper hook.
+#
+# Runs at session start (XDG autostart, /etc/xdg/autostart/
+# venom-wallpaper.desktop) for every user, live and installed. The skel
+# xfce4-desktop.xml sets the Venom wallpaper only under monitor0, but the
+# real output is Virtual-1 (QEMU) / eDP-1 / HDMI-1 (real hardware), so
+# xfdesktop 4.20 falls back to the stock wallpaper on first boot (proven
+# in the QEMU retest of build #119). This hook sets the wallpaper for the
+# output that is actually connected, then reloads the desktop.
+#
+# It must NEVER block or break the session: every failure exits 0
+# silently, and the JPEG fallback (/usr/share/backgrounds/xfce/
+# xfce-blue.jpg, the snake itself) covers a hook failure. Idempotent:
+# re-running sets the same values again.
+sleep 3 || true
+command -v xfconf-query >/dev/null 2>&1 || exit 0
+command -v xrandr >/dev/null 2>&1 || exit 0
+command -v xfdesktop >/dev/null 2>&1 || exit 0
+[[ -n ${DISPLAY:-} ]] || exit 0
+[[ -f /usr/share/backgrounds/venom/venom-wallpaper.png ]] || exit 0
+output="$(xrandr --query 2>/dev/null | awk '/ connected/{print $1; exit}')" || exit 0
+[[ -n $output ]] || exit 0
+xfconf-query -c xfce4-desktop -p "/backdrop/screen0/monitor${output}/workspace0/image-path" -n -t string -s /usr/share/backgrounds/venom/venom-wallpaper.png 2>/dev/null || exit 0
+xfconf-query -c xfce4-desktop -p "/backdrop/screen0/monitor${output}/workspace0/image-style" -n -t int -s 5 2>/dev/null || true
+xfdesktop --reload 2>/dev/null || true
+exit 0
