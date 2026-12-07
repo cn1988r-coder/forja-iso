@@ -98,7 +98,7 @@ done
 # a generic icon or shows Shelly's entry. The snake JPEG fallback
 # (xfce-blue.jpg, decoded by customize_airootfs.sh) travels in the same
 # loop, so the installed desktop falls back to the Venom wallpaper too.
-for app_file in usr/share/applications/loja-venom.desktop usr/share/applications/sobre-venom.desktop usr/share/applications/com.shellyorg.shelly.desktop usr/share/icons/hicolor/256x256/apps/venom.png usr/share/backgrounds/venom/venom-wallpaper.png usr/share/backgrounds/xfce/xfce-blue.jpg usr/share/xfce4/panel/plugins/clipman.desktop; do
+for app_file in usr/share/applications/loja-venom.desktop usr/share/applications/sobre-venom.desktop usr/share/applications/com.shellyorg.shelly.desktop usr/share/icons/hicolor/256x256/apps/venom.png usr/share/backgrounds/venom/venom-wallpaper.png usr/share/backgrounds/xfce/xfce-blue.jpg usr/share/backgrounds/xfce/xfce-x.svg usr/share/backgrounds/xfce/xfce-teal.svg usr/share/xfce4/panel/plugins/clipman.desktop; do
   if [[ -f "/$app_file" ]]; then
     install -D -m 0644 "/$app_file" "$target_root/$app_file"
   else
