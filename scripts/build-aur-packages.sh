@@ -13,12 +13,15 @@ chown -R aurbuilder:aurbuilder /tmp/aurbuild
 # the download agents in the builder's makepkg.conf with curl in
 # resume mode and many retries on all errors, so a flaky source host
 # cannot kill the build; makepkg still verifies every file's sha256
-# from the PKGBUILD after downloading it.
+# from the PKGBUILD after downloading it. The -L (follow redirects)
+# is essential: several AUR sources are redirecting archive URLs
+# (e.g. GitHub tag archives), and without it curl saves the empty
+# redirect body and the sha256 check fails (build #122, clickgen).
 cat > /home/aurbuilder/.makepkg.conf <<'MAKEPKG_EOF'
 DLAGENTS=('file::/usr/bin/curl -qgC - -o %o %u'
-          'ftp::/usr/bin/curl -qgfC - --ftp-pasv --retry 20 --retry-delay 5 --retry-all-errors -o %o %u'
-          'http::/usr/bin/curl -qgfC - --retry 20 --retry-delay 5 --retry-all-errors -o %o %u'
-          'https::/usr/bin/curl -qgfC - --retry 20 --retry-delay 5 --retry-all-errors -o %o %u'
+          'ftp::/usr/bin/curl -qgfLC - --ftp-pasv --retry 20 --retry-delay 5 --retry-all-errors -o %o %u'
+          'http::/usr/bin/curl -qgfLC - --retry 20 --retry-delay 5 --retry-all-errors -o %o %u'
+          'https::/usr/bin/curl -qgfLC - --retry 20 --retry-delay 5 --retry-all-errors -o %o %u'
           'rsync::/usr/bin/rsync --no-motd -z %u %o'
           'scp::/usr/bin/scp -C %u %o')
 MAKEPKG_EOF
