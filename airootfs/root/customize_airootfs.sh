@@ -114,6 +114,13 @@ if [[ -f /home/liveuser/Desktop/install-venom.desktop ]]; then
     echo "ERROR: xfce-exe-checksum read-back mismatch (got '${_venom_launcher_readback}', want '${_venom_launcher_sum}')" >&2
     exit 1
   fi
+  # gvfsd-fuse mounts /home/liveuser/.gvfs while the gio calls above run;
+  # with the daemon killed that mount is stale, and the chown -R of the
+  # live user's home later in this script dies on it (build #125 failed
+  # exactly there). Unmount it and drop the mountpoint; the live session
+  # recreates it on demand.
+  umount /home/liveuser/.gvfs >/dev/null 2>&1 || umount -l /home/liveuser/.gvfs >/dev/null 2>&1 || true
+  rm -rf /home/liveuser/.gvfs >/dev/null 2>&1 || true
   unset _venom_launcher_sum _venom_launcher_readback _venom_launcher_info
   unset -f _venom_kill_leftovers
 fi
