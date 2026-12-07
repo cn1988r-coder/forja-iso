@@ -849,7 +849,7 @@ assert branding.get("slideshow"), "Branding must define a slideshow (Calamares 3
 # FATAL "invalid node: first invalid key: style" and the installer never
 # opens (proven in the QEMU retest of build #119, Dec 6, 2026).
 _style = branding.get("style", {})
-assert _style.get("sidebarBackground"), "Branding must define style.sidebarBackground (Calamares 3.4.2 fails without a style map)"
+assert _style.get("sidebarBackground") == "#05070a", "Branding sidebar must be near-black #05070a, matching Carlos's installer design photo (Dec 7, 2026)"
 assert _style.get("sidebarText"), "Branding must define style.sidebarText"
 assert _style.get("sidebarTextSelect"), "Branding must define style.sidebarTextSelect"
 assert _style.get("sidebarTextHighlight"), "Branding must define style.sidebarTextHighlight"
@@ -857,6 +857,13 @@ assert _style.get("sidebarTextHighlight"), "Branding must define style.sidebarTe
 # installer exits 1 with FATAL "invalid node: first invalid key: style"
 # (QEMU retest of build #119, Dec 6, 2026) and never opens.
 assert "welcomeStyleCalamares" not in branding, "Branding must not set welcomeStyleCalamares (Calamares 3.4.2 rejects it)"
+# The branding stylesheet darkens the content area to match the design
+# photo (Carlos, Dec 7, 2026); Calamares applies a branding component's
+# stylesheet.qss to the UI automatically.
+_qss_path = root / "calamares/branding/venom/stylesheet.qss"
+assert _qss_path.exists(), "Branding stylesheet.qss is missing (dark content area, Carlos, Dec 7, 2026)"
+_qss = _qss_path.read_text()
+assert "#101216" in _qss and "#2588ff" in _qss, "Branding stylesheet must paint the dark content area with Venom blue selections"
 for logo_file in ("venom-logo.png", "venom-icon.png"):
     logo_path = root / "calamares/branding/venom" / logo_file
     assert logo_path.exists() and logo_path.stat().st_size > 0, f"Branding logo file {logo_file} is missing"
