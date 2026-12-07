@@ -56,37 +56,3 @@ jobs:
           path: scripts/out/*
           if-no-files-found: error
           retention-days: 1
-      - name: Create public 24-hour download link
-        id: temporary_link
-        shell: bash
-        timeout-minutes: 360
-        run: |
-          set -Eeuo pipefail
-          ISO=$(find scripts/out -maxdepth 1 -type f -name '*.iso' -print -quit)
-          test -n "$ISO"
-          echo "Enviando ISO para hospedagem temporária de 24 horas..."
-          URL=$(curl --fail --show-error --location \
-            --retry 5 --retry-delay 20 --retry-all-errors \
-            --connect-timeout 30 --max-time 21600 --progress-bar \
-            -H 'X-Expiration-Seconds: 86400' \
-            -T "$ISO" https://bashupload.app | tr -d '\r')
-          test -n "$URL"
-          # Record the link in the run summary FIRST: if writing the
-          # step output fails, the link must still survive — run #105
-          # uploaded the ISO fine but the job failed on the output
-          # write ("Invalid format 'http://bashupload.app/...'"), so
-          # the link was lost from the summary.
-          {
-            echo '## Download da ISO'
-            echo
-            echo "**Baixar agora (link válido por 24 horas):** $URL"
-          } >> "$GITHUB_STEP_SUMMARY"
-          # Heredoc form for the step output (robust against odd
-          # characters in the URL); never fail the run after a
-          # successful upload just because the output write failed.
-          {
-            echo 'download_url<<VENOM_EOF'
-            echo "$URL"
-            echo 'VENOM_EOF'
-          } >> "$GITHUB_OUTPUT" || echo "::warning::Could not record download_url output; the link is in the step summary above."
-          echo "Link público: $URL"
