@@ -35,6 +35,24 @@ usermod -aG autologin liveuser
 # safe either way — venom-pacstrap copies them with install -m 0755.
 chmod 0755 /usr/local/bin/venom /usr/local/bin/venom-* || true
 
+# The installer launcher must be executable in the live system: XFCE shows
+# the "untrusted application launcher" dialog for a non-executable .desktop
+# file on the Desktop, so a double-click never opens Calamares (QEMU retest
+# of build #119, Dec 6, 2026 — the dialog appeared, and once trusted the
+# installer still never opened because of the branding key below). Git
+# stores every file as 0644 (the web UI cannot set the executable bit),
+# so set it here at build time: the skel file and the live user's copy
+# (useradd -m copied skel when the live user was created above, before
+# this chmod runs, so the live copy needs its own chmod). The installed
+# system needs none of this: venom-pacstrap/venom-apply-desktop never
+# copy Desktop/, so an installed desktop has no installer icon at all.
+if [[ -f /etc/skel/Desktop/install-venom.desktop ]]; then
+  chmod 0755 /etc/skel/Desktop/install-venom.desktop
+fi
+if [[ -f /home/liveuser/Desktop/install-venom.desktop ]]; then
+  chmod 0755 /home/liveuser/Desktop/install-venom.desktop
+fi
+
 # Clipman panel plugin: the panel looks the plugin up by .desktop
 # filename, and the package ships xfce4-clipman-plugin.desktop, not
 # clipman.desktop — so plugin-9 ("clipman") never loads and the panel
@@ -71,8 +89,8 @@ if command -v papirus-folders >/dev/null 2>&1; then
 fi
 
 # Venom icon-theme overlay (blue tray icons): generate it at build time
-# from the installed theme files instead of shipping 82 static SVGs
-# (83 files through the GitHub web UI is not viable, and the overlay is
+# from the installed theme files instead of shipping 281 static SVGs
+# (282 files through the GitHub web UI is not viable, and the overlay is
 # DERIVED anyway). The tray icons are the BigCommunity theme's icons
 # (Papirus-Dark's 22x22 symbolic sets, copied verbatim into
 # bigicons-papient-dark at package build time) recolored to Venom blue
@@ -99,13 +117,29 @@ shopt -s nullglob
 _venom_copied=0
 # Papirus symbolic files use a 5-color stylesheet (#dfdfdf light gray,
 # #4285f4 blue, #ff9800 orange, #4caf50 green, #f44336 red); replace all
-# five with Venom blue. Dark details (#444444/#000000) are left alone.
+# five with Venom blue — plus #444444, which is the ColorScheme-Text
+# (main) color in 6 of the notification/volume/battery icons
+# (notification-disabled-new, audio-volume-headphones/muted-headphones/
+# muted-blocking-headphones/overamplified, battery-ac-adapter) and in 12
+# network/bluetooth icons: without it those render gray while the rest
+# render blue. The only dark details left alone are #000000 (and the
+# dark grays #3a3b39/#666666 in a few icons).
+# The network* and bluetooth* families are the systray icons: nm-applet
+# (network-wired-activated, network-wireless-signal-*, network-vpn-*, ...)
+# and blueman (bluetooth-active/disabled, ...). They were missing from
+# the overlay in build #119, so the systray fell through to the gray
+# parent theme — the wired icon in the #119 tray is
+# network-wired-activated-symbolic (no network-wired-symbolic.svg exists
+# in Papirus-Dark). The whole families are copied, like battery* (61
+# files), so every state the applets can request is covered.
 for _venom_src in "$_venom_status_src"/notification*.svg \
                  "$_venom_status_src"/audio-volume*.svg \
-                 "$_venom_status_src"/battery*.svg; do
+                 "$_venom_status_src"/battery*.svg \
+                 "$_venom_status_src"/network*.svg \
+                 "$_venom_status_src"/bluetooth*.svg; do
   sed -e 's/#dfdfdf/#2588ff/g' -e 's/#4285f4/#2588ff/g' \
       -e 's/#ff9800/#2588ff/g' -e 's/#4caf50/#2588ff/g' \
-      -e 's/#f44336/#2588ff/g' "$_venom_src" \
+      -e 's/#f44336/#2588ff/g' -e 's/#444444/#2588ff/g' "$_venom_src" \
     > "/usr/share/icons/venom/22x22/symbolic/status/$(basename "$_venom_src")"
   _venom_copied=$((_venom_copied + 1))
 done
@@ -121,7 +155,7 @@ fi
 if [[ -f $_venom_devices_src/input-keyboard.svg ]]; then
   sed -e 's/#dfdfdf/#2588ff/g' -e 's/#4285f4/#2588ff/g' \
       -e 's/#ff9800/#2588ff/g' -e 's/#4caf50/#2588ff/g' \
-      -e 's/#f44336/#2588ff/g' "$_venom_devices_src/input-keyboard.svg" \
+      -e 's/#f44336/#2588ff/g' -e 's/#444444/#2588ff/g' "$_venom_devices_src/input-keyboard.svg" \
     > /usr/share/icons/venom/16x16/devices/input-keyboard.svg
   _venom_copied=$((_venom_copied + 1))
 else
@@ -131,8 +165,8 @@ shopt -u nullglob
 if [[ $_venom_copied -eq 0 ]]; then
   echo "ERROR: Venom overlay generated 0 tray icons, aborting" >&2
   exit 1
-elif [[ $_venom_copied -ne 82 ]]; then
-  echo "Warning: Venom overlay generated $_venom_copied of 82 tray icons (expected 82)" >&2
+elif [[ $_venom_copied -ne 281 ]]; then
+  echo "Warning: Venom overlay generated $_venom_copied of 281 tray icons (expected 281)" >&2
 fi
 cat > /usr/share/icons/venom/index.theme <<'VENOM_THEME'
 [Icon Theme]
@@ -162,6 +196,27 @@ Size=16
 Type=Fixed
 VENOM_THEME
 unset _venom_status_src _venom_apps_src _venom_devices_src _venom_dir _venom_src _venom_copied
+
+# Venom wallpaper fallback (build #120): xfdesktop 4.20 falls back to
+# /usr/share/backgrounds/xfce/xfce-blue.jpg when the monitor name in the
+# backdrop config does not match the real output — the skel and /etc/xdg
+# configs set image-path only under monitor0, but the real output is
+# Virtual-1 (QEMU) / eDP-1 / HDMI-1 (real hardware), so the live session
+# of build #119 showed the stock XFCE wallpaper on first boot. Make the
+# fallback itself the Venom wallpaper: decode the genuine JPEG of the
+# snake (same art as venom-wallpaper.png) over the stock xfce-blue.jpg.
+# It MUST be a real JPEG — raw PNG bytes at a .jpg path render black
+# (proven in the QEMU retest of build #119). The .b64 is the transport
+# (the GitHub web UI cannot carry binaries); the check script verifies
+# it decodes to a genuine JPEG. If the .b64 is missing the stock
+# wallpaper stays, and the session-start hook (venom-wallpaper, XDG
+# autostart) still sets the real monitor's image-path.
+if [[ -f /usr/share/backgrounds/venom/snake.jpg.b64 ]]; then
+  install -d /usr/share/backgrounds/xfce
+  base64 -d /usr/share/backgrounds/venom/snake.jpg.b64 > /usr/share/backgrounds/xfce/xfce-blue.jpg
+else
+  echo "Warning: Venom wallpaper fallback is missing: /usr/share/backgrounds/venom/snake.jpg.b64" >&2
+fi
 
 # XFCE / GTK defaults for the live user (Materia-dark, venom, Noto Sans).
 # No old-desktop tune script: XFCE reads GTK settings and xfconf.
