@@ -22,7 +22,6 @@
       <property name="plugin-ids" type="array">
         <value type="int" value="1"/>
         <value type="int" value="2"/>
-        <value type="int" value="3"/>
         <value type="int" value="4"/>
         <value type="int" value="5"/>
         <value type="int" value="6"/>
@@ -74,11 +73,22 @@
       <property name="hover-switch-category" type="bool" value="false"/>
       <property name="recent-items-max" type="int" value="0"/>
       <property name="favorites-in-recent" type="bool" value="false"/>
+      <!-- Whiskermenu 2.10.1 layout (proven in the QEMU retest of build
+           #119, Dec 6, 2026 — three live combinations were tried):
+           categories-alternate reads the opposite way from its name
+           (true puts the categories on the LEFT, false on the RIGHT);
+           commands-alternate=false puts the command buttons on the same
+           row as the user profile, true moves them up next to the search
+           box; profile-alternate=true moves the profile AND the command
+           buttons to the bottom. So the design (search top, commands
+           bottom, categories right) needs categories-alternate=false,
+           commands-alternate=false and profile-alternate=true — do not
+           "fix" these back. -->
       <property name="position-search-alternate" type="bool" value="false"/>
       <property name="position-commands-alternate" type="bool" value="false"/>
-      <property name="position-categories-alternate" type="bool" value="true"/>
+      <property name="position-categories-alternate" type="bool" value="false"/>
       <property name="position-categories-horizontal" type="bool" value="false"/>
-      <property name="position-profile-alternate" type="bool" value="false"/>
+      <property name="position-profile-alternate" type="bool" value="true"/>
       <property name="stay-on-focus-out" type="bool" value="false"/>
       <property name="show-command-settings" type="bool" value="true"/>
       <property name="show-command-lockscreen" type="bool" value="true"/>
@@ -96,11 +106,10 @@
       </property>
     </property>
     <property name="plugin-2" type="string" value="docklike"/>
-    <property name="plugin-3" type="string" value="launcher">
-      <property name="items" type="array">
-        <value type="string" value="xfce-settings-manager.desktop"/>
-      </property>
-    </property>
+    <!-- No separate launcher plugin for the Settings gear (was plugin-3):
+         the gear is a Docklike pinned icon (docklike-2.rc). A launcher
+         plugin's window appears in Docklike as a second, unpinned icon
+         beside the gear — the duplication Carlos reported on build #119. -->
     <property name="plugin-4" type="string" value="separator">
       <property name="expand" type="bool" value="true"/>
       <property name="style" type="uint" value="0"/>
