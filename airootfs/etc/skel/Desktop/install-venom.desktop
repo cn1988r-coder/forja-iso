@@ -4,19 +4,8 @@ Version=1.0
 Name=Instalar o Venom OS
 GenericName=Instalador do Venom OS
 Comment=Instalar o Venom OS neste computador
-Exec=pkexec calamares
+Exec=pkexec /usr/local/bin/venom-installer
 Icon=venom
 Terminal=false
 Categories=System;X-XFCE;
 StartupNotify=true
-
-
-
-
-
-
-
-
-
-
-
