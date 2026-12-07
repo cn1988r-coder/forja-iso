@@ -69,22 +69,53 @@ fi
 # icon that opens a warning dialog. runuser keeps root's environment,
 # so HOME is set explicitly: gio writes the metadata database under
 # $HOME/.local/share/gvfs-metadata.
+# Dec 7, 2026: builds #123 and #124 HUNG forever in this block — the
+# session-bus / GVfs daemons spawned for the seeding can outlive their
+# bus and hold the build's output pipes open, and a wedged metadata
+# daemon can block gio indefinitely; the original block had no timeout
+# anywhere, so the build sat silent for hours. Every external command
+# below is therefore time-boxed (timeout --signal=KILL around both
+# runuser and gio), fed /dev/null on stdin, and kept off the script's
+# pipes (output discarded, or written to a regular file for the
+# read-back — a daemon inheriting a file cannot block a reader, a
+# daemon inheriting a pipe can), and any dbus/gvfs processes left
+# behind for liveuser are killed after each step. The worst case is
+# now a fast, loud build failure — never a hang. (Fix developed and
+# verified in the local Arch chroot: happy path ~0.5s; a gio that
+# sleeps forever is killed at 20s; a session bus that never answers
+# is killed at 30s; a wrong read-back still fails the build.)
 if [[ -f /home/liveuser/Desktop/install-venom.desktop ]]; then
   _venom_launcher_sum=$(sha256sum /home/liveuser/Desktop/install-venom.desktop | cut -d ' ' -f 1)
-  if ! runuser -u liveuser -- env HOME=/home/liveuser dbus-run-session -- \
-      gio set /home/liveuser/Desktop/install-venom.desktop \
-      metadata::xfce-exe-checksum "$_venom_launcher_sum"; then
+  _venom_kill_leftovers() {
+    pkill -KILL -u liveuser -f 'gvfsd|dbus-daemon|dbus-run-session' >/dev/null 2>&1 || true
+  }
+  if ! timeout --signal=KILL 30 runuser -u liveuser -- env HOME=/home/liveuser \
+      dbus-run-session -- timeout --signal=KILL 20 gio set \
+      /home/liveuser/Desktop/install-venom.desktop \
+      metadata::xfce-exe-checksum "$_venom_launcher_sum" </dev/null >/dev/null 2>&1; then
+    _venom_kill_leftovers
     echo "ERROR: could not seed xfce-exe-checksum for the installer launcher" >&2
     exit 1
   fi
-  _venom_launcher_readback=$(runuser -u liveuser -- env HOME=/home/liveuser dbus-run-session -- \
-    gio info /home/liveuser/Desktop/install-venom.desktop 2>/dev/null \
-    | sed -n 's/.*metadata::xfce-exe-checksum: //p')
+  _venom_kill_leftovers
+  _venom_launcher_info=$(mktemp)
+  if ! timeout --signal=KILL 30 runuser -u liveuser -- env HOME=/home/liveuser \
+      dbus-run-session -- timeout --signal=KILL 20 gio info \
+      /home/liveuser/Desktop/install-venom.desktop </dev/null >"$_venom_launcher_info" 2>/dev/null; then
+    _venom_kill_leftovers
+    rm -f "$_venom_launcher_info"
+    echo "ERROR: could not read back xfce-exe-checksum for the installer launcher" >&2
+    exit 1
+  fi
+  _venom_kill_leftovers
+  _venom_launcher_readback=$(sed -n 's/.*metadata::xfce-exe-checksum: //p' "$_venom_launcher_info")
+  rm -f "$_venom_launcher_info"
   if [[ $_venom_launcher_readback != "$_venom_launcher_sum" ]]; then
     echo "ERROR: xfce-exe-checksum read-back mismatch (got '${_venom_launcher_readback}', want '${_venom_launcher_sum}')" >&2
     exit 1
   fi
-  unset _venom_launcher_sum _venom_launcher_readback
+  unset _venom_launcher_sum _venom_launcher_readback _venom_launcher_info
+  unset -f _venom_kill_leftovers
 fi
 
 # Clipman panel plugin: the panel looks the plugin up by .desktop
@@ -358,7 +389,7 @@ cat > /etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xfwm4.xml <<'XFWM4'
     <property name="theme" type="string" value="Materia-dark"/>
     <property name="title_font" type="string" value="Noto Sans Bold 10"/>
     <!-- Modern look: compositing on, with shadows and smooth window handling,
-         instead of the flat, uncomposited stock look. -->
+         instead of the flat, uncomposited stock XFCE look. -->
     <property name="use_compositing" type="bool" value="true"/>
     <property name="compositing_opacity" type="int" value="100"/>
     <property name="show_dock_shadow" type="bool" value="true"/>
