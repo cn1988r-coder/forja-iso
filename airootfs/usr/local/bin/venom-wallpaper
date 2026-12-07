@@ -10,9 +10,16 @@
 # output that is actually connected, then reloads the desktop.
 #
 # It must NEVER block or break the session: every failure exits 0
-# silently, and the JPEG fallback (/usr/share/backgrounds/xfce/
-# xfce-blue.jpg, the snake itself) covers a hook failure. Idempotent:
-# re-running sets the same values again.
+# silently, and the replaced stock fallbacks (/usr/share/backgrounds/
+# xfce/xfce-x.svg and xfce-teal.svg, the snake itself) cover a hook
+# failure. Idempotent: re-running sets the same values again.
+#
+# xfdesktop 4.20.2 renders the backdrop from last-image, NOT from
+# image-path (proven by A/B/C xfconf experiments in the #120 live
+# session, Dec 7, 2026: image-path alone was ignored, setting
+# last-image rendered the snake at once, removing it restored the
+# stock wallpaper). Both are set below; last-image is the one that
+# matters.
 sleep 3 || true
 command -v xfconf-query >/dev/null 2>&1 || exit 0
 command -v xrandr >/dev/null 2>&1 || exit 0
@@ -22,6 +29,7 @@ command -v xfdesktop >/dev/null 2>&1 || exit 0
 output="$(xrandr --query 2>/dev/null | awk '/ connected/{print $1; exit}')" || exit 0
 [[ -n $output ]] || exit 0
 xfconf-query -c xfce4-desktop -p "/backdrop/screen0/monitor${output}/workspace0/image-path" -n -t string -s /usr/share/backgrounds/venom/venom-wallpaper.png 2>/dev/null || exit 0
+xfconf-query -c xfce4-desktop -p "/backdrop/screen0/monitor${output}/workspace0/last-image" -n -t string -s /usr/share/backgrounds/venom/venom-wallpaper.png 2>/dev/null || true
 xfconf-query -c xfce4-desktop -p "/backdrop/screen0/monitor${output}/workspace0/image-style" -n -t int -s 5 2>/dev/null || true
 xfdesktop --reload 2>/dev/null || true
 exit 0
