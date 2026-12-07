@@ -31,8 +31,8 @@ TARGET = "/tmp/venom-target"
 PACSTRAP = "/usr/local/bin/venom-pacstrap"
 APPLY_DESKTOP = "/usr/local/bin/venom-apply-desktop"
 LOGO_CANDIDATES = (
-    "/usr/share/venom-installer/venom-logo.png",
-    "/etc/calamares/branding/venom/venom-logo.png",
+    "/usr/share/venom-installer/venom-icon.png",
+    "/etc/calamares/branding/venom/venom-icon.png",
 )
 DEFAULT_TIMEZONE = "America/Sao_Paulo"
 DEFAULT_LOCALE = "pt_BR.UTF-8"
@@ -553,8 +553,30 @@ class Installer:
               ["arch-chroot", TARGET, "grub-mkconfig",
                "-o", "/boot/grub/grub.cfg"])
 
+    def _release_target_holders(self):
+        """Encerra quem ainda segura o alvo antes da desmontagem.
+
+        O pacstrap deixa o gpg-agent do keyring do alvo vivo
+        (GNUPGHOME=$TARGET/etc/pacman.d/gnupg); ele segura o alvo e o
+        umount falha com "alvo ocupado" mesmo com a instalação completa
+        (provado na prova da build #127: instalação 100%, falha aos 98%).
+        """
+        gnupg_home = os.path.join(TARGET, "etc/pacman.d/gnupg")
+        if os.path.isdir(gnupg_home):
+            try:
+                subprocess.run(
+                    ["gpgconf", "--kill", "agent"],
+                    env=dict(os.environ, GNUPGHOME=gnupg_home),
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                    timeout=15)
+            except Exception:
+                pass
+        # Qualquer outro processo com arquivos abertos dentro do alvo.
+        self.runner.run_best_effort(["fuser", "-km", TARGET])
+
     def cleanup(self):
         if self.mounted:
+            self._release_target_holders()
             self.runner.run_best_effort(["umount", "-R", TARGET])
             self.mounted = False
 
@@ -580,8 +602,22 @@ class Installer:
     )
 
     def step_umount(self):
-        """umount: desmonta o alvo (o cleanup não roda duas vezes)."""
-        self.runner.run("Desmontagem", ["umount", "-R", TARGET])
+        """umount: desmonta o alvo (o cleanup não roda duas vezes).
+
+        Libera os processos que seguram o alvo (gpg-agent do pacstrap)
+        e tenta de novo antes de declarar falha; a última tentativa é
+        preguiçosa — nesta altura o sistema já está todo instalado.
+        """
+        self._release_target_holders()
+        try:
+            self.runner.run("Desmontagem", ["umount", "-R", TARGET])
+        except StepError:
+            self._release_target_holders()
+            try:
+                self.runner.run("Desmontagem", ["umount", "-R", TARGET])
+            except StepError:
+                self.runner.run("Desmontagem",
+                                ["umount", "-R", "-l", TARGET])
         self.mounted = False
 
     def run_all(self):
@@ -1064,10 +1100,10 @@ class InstallerWindow(Gtk.ApplicationWindow):
             transient_for=self, modal=True,
             message_type=Gtk.MessageType.WARNING,
             buttons=Gtk.ButtonsType.OK_CANCEL,
-            text="Apagar o disco e instalar o Venom OS?")
-        dialog.format_secondary_text(
-            f"Todos os dados de {self.plan.disk['path']} serão apagados. "
-            "Esta ação não pode ser desfeita.")
+            text="Apagar o disco e instalar o Venom OS?",
+            secondary_text=(
+                f"Todos os dados de {self.plan.disk['path']} serão "
+                "apagados. Esta ação não pode ser desfeita."))
         dialog.connect("response", self._on_confirm_response)
         dialog.present()
 
