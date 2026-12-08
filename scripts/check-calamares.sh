@@ -919,6 +919,23 @@ assert 'value="%R"' in panel, "Clock must use 24h format (%R)"
 _m = _re.search(r'<property name="plugin-10" type="string" value="clock">(.*?)</property>', panel, _re.S)
 assert _m and '<property name="command" type="string" value="venom-calendario"/>' in _m.group(1), "Clock plugin-10 must run venom-calendario on left-click (its own supported 'command' property)"
 assert (root / "airootfs/usr/local/bin/venom-calendario").exists(), "venom-calendario must exist in the profile (the clock's click command)"
+assert 'install -D -m 0755 /usr/local/bin/venom-calendario "$target_root/usr/local/bin/venom-calendario"' in pacstrap_script, "venom-pacstrap must copy venom-calendario into the installed system (the panel config travels there; the tool must travel too, or the installed clock click does nothing)"
+# General guard for that defect class: EVERY Venom tool invoked by a
+# desktop config that venom-pacstrap copies into the installed system
+# (launchers, autostart entries, the panel clock command) must itself
+# be in venom-pacstrap's copy list — a target config pointing at a
+# tool the target never receives is a dead control (the build #147
+# QEMU install test caught exactly this with the clock).
+_referenced_tools = set()
+for _cfg_path in (root / "airootfs/usr/share/applications/sobre-venom.desktop",
+                  root / "airootfs/usr/share/applications/venom-nightlight.desktop",
+                  root / "airootfs/etc/xdg/autostart/venom-nightlight-apply.desktop",
+                  root / "airootfs/etc/xdg/autostart/venom-wallpaper.desktop"):
+    _referenced_tools.update(_re.findall(r"Exec=(?:/usr/local/bin/)?(venom-[a-z-]+)", _cfg_path.read_text(encoding="utf-8")))
+_referenced_tools.update(_re.findall(r'name="command" type="string" value="(venom-[a-z-]+)"', panel))
+assert "venom-calendario" in _referenced_tools, "The audit must see the panel clock's venom-calendario reference (else it guards nothing)"
+for _tool in sorted(_referenced_tools):
+    assert f'install -D -m 0755 /usr/local/bin/{_tool} "$target_root/usr/local/bin/{_tool}"' in pacstrap_script, f"venom-pacstrap must copy {_tool} into the installed system (a desktop config that travels there invokes it)"
 # Panel icon-size 22 — the v1 (build #128) value (Carlos, Dec 6 +
 # Dec 8, 2026). xfce4-panel's icon-size is a PER-PANEL setting
 # (upstream design since 4.13.4); the standalone right-side plugins
