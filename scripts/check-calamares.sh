@@ -170,6 +170,7 @@ assert not any("plank" in p or "brave" in p or "ashyterm" in p for p in packages
 assert {"firefox", "shelly"} <= set(packages), "Installed manifest must include Firefox (browser) and Shelly (store)"
 assert "calamares" not in packages and "calamares-git" not in packages, "Calamares is a live-ISO-only package"
 assert {"ferdium"}.isdisjoint(packages), "Ferdium must be appended from the generated ISO repository"
+assert {"venom-mensagens"}.isdisjoint(packages), "Venom Mensagens must be appended from the generated ISO repository"
 assert not any("pamac" in pkg for pkg in packages), "Pamac was removed: Shelly is the only store"
 assert "snapd" not in packages, "Snap was removed: the store uses Flatpak and Arch Linux only, no Snap"
 assert {"papirus-folders", "bibata-cursor-theme"} <= set(packages), "Installed system is missing Papirus folders or Bibata cursor"
@@ -221,6 +222,15 @@ assert 'repo-add -n "${REPO_SRC}/venom-aur.db.tar.gz" "${aur_packages[@]}"' in b
 assert "file:///repo" in build_script and "[venom-aur]" in build_script, "mkarchiso repository name/path mismatch"
 assert "/usr/share/venom/repo" in build_script, "AUR packages must be embedded for the live installer"
 assert "installed-packages.x86_64" in build_script and "ferdium" in build_script, "AUR applications must be installed into the target system"
+installed_append = re.search(r'cat >> "\$PROFILE/airootfs/usr/share/venom/installed-packages\.x86_64" <<\'EOF\'\n(.*?)\nEOF', build_script, re.S)
+assert installed_append is not None, "ISO builder must declare its additional installed-system packages"
+installed_append_names = {line.strip() for line in installed_append.group(1).splitlines() if line.strip() and not line.lstrip().startswith("#")}
+# The builder appends ONLY the repository packages the source manifest
+# deliberately leaves out: Ferdium, grub-btrfs-git and Venom's own
+# venom-mensagens (a fresh install must already come with it — Carlos,
+# Dec 8, 2026). Their repo-only dependencies (electron43, electron)
+# resolve from [extra] at pacstrap time and are NOT manifest entries.
+assert installed_append_names == {"ferdium", "grub-btrfs-git", "venom-mensagens"}, f"Generated installed packages must be exactly Ferdium, grub-btrfs-git and venom-mensagens, found: {sorted(installed_append_names)}"
 assert "pamac" not in build_script.lower(), "Pamac must not be built or installed (Shelly is the only store)"
 assert "calamares/branding" in build_script, "build-iso.sh must copy the Calamares branding into the live ISO"
 assert 'airootfs/etc/calamares/settings.conf' in build_script, "build-iso.sh must install the Calamares settings into the live ISO"
@@ -469,6 +479,20 @@ for package in ("ferdium", "papirus-folders", "python-clickgen", "bibata-cursor-
 # (GitLab biglinux/bigicons-papient, pkgbuild/PKGBUILD).
 assert "bigicons-papient" in aur_builder, "AUR build is missing bigicons-papient (BigCommunity icon theme)"
 assert "gitlab.bigib.org/biglinux/bigicons-papient.git" in aur_builder, "bigicons-papient must be built from BigLinux's GitLab PKGBUILD (it is not in the AUR)"
+# venom-mensagens is NOT in the AUR either: it is Venom's own package
+# (published in the Venom repo, forja-updates-), staged into /repo by
+# decoding its base64 transport in scripts/ — the same transport as
+# the branding logos and the wallpaper — and the decode step must
+# verify the pinned sha256 of the approved 1.0-1 package.
+assert "venom-mensagens" in aur_builder, "Package staging is missing venom-mensagens (Venom's own WhatsApp+Telegram app)"
+assert "venom-mensagens-1.0-1-any.pkg.tar.zst.b64" in aur_builder, "build-aur-packages.sh must decode the staged venom-mensagens package into /repo"
+assert "11fa5338a5d9b498ccb9fbe2bf992ccc10e7a1e6d97c5bb290302893e1215b3f" in aur_builder, "build-aur-packages.sh must verify the staged venom-mensagens package against its pinned sha256"
+import base64 as _b64_pkg
+import hashlib as _hashlib_pkg
+_mensagens_b64 = root / "scripts/venom-mensagens-1.0-1-any.pkg.tar.zst.b64"
+assert _mensagens_b64.exists(), "Staged venom-mensagens package transport (scripts/venom-mensagens-1.0-1-any.pkg.tar.zst.b64) is missing"
+_mensagens_pkg = _b64_pkg.b64decode(_mensagens_b64.read_text())
+assert len(_mensagens_pkg) == 85594 and _hashlib_pkg.sha256(_mensagens_pkg).hexdigest() == "11fa5338a5d9b498ccb9fbe2bf992ccc10e7a1e6d97c5bb290302893e1215b3f", "Staged venom-mensagens package does not match the approved 1.0-1 package (size/sha256)"
 
 iso_packages = [line.strip() for line in (root / "packages.x86_64").read_text().splitlines() if line.strip() and not line.lstrip().startswith("#")]
 assert not ({"papirus-folders", "bibata-cursor-theme", "bigicons-papient", "calamares", "shelly", "grub-btrfs-git", "ckbcomp"} & set(iso_packages)), "AUR packages are appended dynamically by build-iso.sh; do not duplicate them in packages.x86_64"
@@ -572,7 +596,7 @@ assert 'pacman -Qp "$package_file" | awk \'{print $1}\'' in build_script, "AUR a
 required_block = re.search(r"required_packages=\(\s*(.*?)\s*\)", build_script, re.S)
 assert required_block is not None, "Build script must declare the required AUR package list"
 required_names = set(re.findall(r"[A-Za-z0-9@._+-]+", required_block.group(1)))
-assert required_names == {"ferdium", "papirus-folders", "bibata-cursor-theme", "bigicons-papient", "calamares", "shelly", "grub-btrfs-git", "ckbcomp"}, "Build script required AUR package list is incomplete or unexpected"
+assert required_names == {"ferdium", "papirus-folders", "bibata-cursor-theme", "bigicons-papient", "calamares", "shelly", "grub-btrfs-git", "ckbcomp", "venom-mensagens"}, "Build script required package list is incomplete or unexpected"
 assert "ckbcomp" in build_script, "ckbcomp (Calamares keyboard preview) must be appended to the live ISO packages"
 assert "!= 6" not in build_script, "Do not assume every AUR build emits exactly one package"
 

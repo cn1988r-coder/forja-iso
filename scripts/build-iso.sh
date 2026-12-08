@@ -107,6 +107,7 @@ required_packages=(
   grub-btrfs-git
   ckbcomp
   bigicons-papient
+  venom-mensagens
 )
 
 for package_name in "${required_packages[@]}"; do
@@ -167,11 +168,16 @@ mv "${PROFILE}/packages.x86_64.tmp" "$PROFILE/packages.x86_64"
 
 # 10. Lista de pacotes para o sistema instalado pelo Calamares/pos-instalacao
 # Shelly and Firefox are already in the source installed-packages manifest;
-# only Ferdium and grub-btrfs-git are appended here. Shelly, in the
-# manifest, is the only store.
+# only Ferdium, grub-btrfs-git and venom-mensagens are appended here.
+# venom-mensagens is Venom's own package, staged into /repo by
+# build-aur-packages.sh (decoded from its base64 transport); its
+# `electron` dependency resolves from [extra] at pacstrap time, exactly
+# like Ferdium's electron43 — neither is listed in the manifest.
+# Shelly, in the manifest, is the only store.
 cat >> "$PROFILE/airootfs/usr/share/venom/installed-packages.x86_64" <<'EOF'
 ferdium
 grub-btrfs-git
+venom-mensagens
 EOF
 awk '!seen[$0]++ || $0 ~ /^[[:space:]]*(#|$)/' \
   "$PROFILE/airootfs/usr/share/venom/installed-packages.x86_64" \

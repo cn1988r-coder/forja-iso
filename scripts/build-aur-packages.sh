@@ -85,3 +85,20 @@ build_aur shelly
 # is no fixed upstream version to pin.
 su - aurbuilder -c "cd /tmp/aurbuild && git clone --depth 1 https://gitlab.bigib.org/biglinux/bigicons-papient.git bigicons-papient-pkgbuild && cd bigicons-papient-pkgbuild/pkgbuild && makepkg --syncdeps --noconfirm"
 find "/tmp/aurbuild/bigicons-papient-pkgbuild/pkgbuild" -maxdepth 1 -name '*.pkg.tar.zst' -exec cp {} /repo/ \;
+
+# venom-mensagens: Venom's own WhatsApp + Telegram app (Carlos,
+# Dec 8, 2026). It is NOT in the AUR and is not built here: the
+# approved package is published in the Venom repo (forja-updates-)
+# and travels in this profile as base64 — the same transport as the
+# branding logos and the wallpaper — because the profile is pushed
+# through the GitHub web UI. Decode it into /repo so build-iso.sh
+# embeds it in the ISO's local repository and venom-pacstrap installs
+# it into the target system: a fresh install must already come with
+# Venom Mensagens (Carlos, Dec 8, 2026). The sha256 is pinned to the
+# approved 1.0-1 package, so a corrupted or swapped staging file
+# fails the build here, loudly, instead of shipping a broken app.
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+base64 -d "${SCRIPT_DIR}/venom-mensagens-1.0-1-any.pkg.tar.zst.b64" \
+  > /repo/venom-mensagens-1.0-1-any.pkg.tar.zst
+printf '%s  %s\n' "11fa5338a5d9b498ccb9fbe2bf992ccc10e7a1e6d97c5bb290302893e1215b3f" \
+  "/repo/venom-mensagens-1.0-1-any.pkg.tar.zst" | sha256sum -c -
