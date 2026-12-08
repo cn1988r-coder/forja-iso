@@ -1,7 +1,7 @@
 // Venom OS live session: let the live user start the installer elevated
 // without a password. The installer must run as root — unprivileged it
 // cannot partition or mount the target and the install dies (the same
-// lesson as the Calamares build #120 QEMU test, Dec 7, 2026). The
+// lesson as the build #120 QEMU test, Dec 7, 2026). The
 // desktop launcher runs `pkexec /usr/local/bin/venom-installer`, which
 // uses the action shipped with Venom itself
 // (/usr/share/polkit-1/actions/os.venom.Installer.policy, whose default
