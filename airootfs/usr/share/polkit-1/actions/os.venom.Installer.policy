@@ -6,11 +6,10 @@
   <vendor>Venom OS</vendor>
   <vendor_url>https://github.com/cn1988r-coder/forja-iso</vendor_url>
 
-  <!-- Action used by `pkexec /usr/local/bin/venom-installer`, the same
-       mechanism Calamares uses with its own shipped action
-       (io.calamares.calamares.pkexec.run): the defaults ask for the
-       admin password everywhere, and the live session's rules file
-       (49-venom-installer.rules) answers YES for liveuser only. -->
+  <!-- Action used by `pkexec /usr/local/bin/venom-installer`: the
+       defaults ask for the admin password everywhere, and the live
+       session's rules file (49-venom-installer.rules) answers YES
+       for liveuser only. -->
   <action id="os.venom.Installer.pkexec.run">
     <description>Executar o Instalador do Venom OS</description>
     <message>É necessária autenticação para executar o Instalador do Venom OS.</message>
