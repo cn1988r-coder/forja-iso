@@ -93,10 +93,10 @@ find "/tmp/aurbuild/bigicons-papient-pkgbuild/pkgbuild" -maxdepth 1 -name '*.pkg
 # embeds it in the ISO's local repository and venom-pacstrap installs
 # it into the target system: a fresh install must already come with
 # Venom Mensagens (Carlos, Dec 8, 2026). The sha256 is pinned to the
-# approved 1.0-1 package, so a corrupted or swapped staging file
+# approved 1.0-2 package, so a corrupted or swapped staging file
 # fails the build here, loudly, instead of shipping a broken app.
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-base64 -d "${SCRIPT_DIR}/venom-mensagens-1.0-1-any.pkg.tar.zst.b64" \
-  > /repo/venom-mensagens-1.0-1-any.pkg.tar.zst
-printf '%s  %s\n' "11fa5338a5d9b498ccb9fbe2bf992ccc10e7a1e6d97c5bb290302893e1215b3f" \
-  "/repo/venom-mensagens-1.0-1-any.pkg.tar.zst" | sha256sum -c -
+base64 -d "${SCRIPT_DIR}/venom-mensagens-1.0-2-any.pkg.tar.zst.b64" \
+  > /repo/venom-mensagens-1.0-2-any.pkg.tar.zst
+printf '%s  %s\n' "682a36d2a8abe3af72affe5fb98e90b73d3d109251950f0fdfd9ae5687603b6b" \
+  "/repo/venom-mensagens-1.0-2-any.pkg.tar.zst" | sha256sum -c -

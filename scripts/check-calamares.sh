@@ -68,6 +68,35 @@ for _path in sorted(root.rglob("*")):
     assert not _no_ferdium.search(_text), f"Ferdium reference found in {_rel} (Venom Mensagens replaced it)"
     assert "ferdium" not in _rel.lower(), f"Ferdium filename in the profile: {_rel}"
 
+# --- NO venom-mensagens 1.0-1: the rejected skinned build stays out ---
+# Carlos rejected 1.0-1 (it forced a Venom skin over the stock
+# WhatsApp/Telegram pages) and removed it himself; 1.0-2 (stock
+# services, no skin, links open inside the app) replaced it. The old
+# version's filename and sha256 must not be referenced anywhere in
+# the profile. The needles are assembled in pieces so this check does
+# not itself contain them. Same scan shape as the Ferdium scan above.
+# Excluded from the content scan, with reason:
+#   * scripts/check-calamares.sh — this file itself.
+#   * *.b64 / *.png contents — base64-encoded / binary data, not
+#     text (filenames are still checked for every file).
+#   * .git, scripts/work, scripts/out — version control / build
+#     output, not the profile.
+_old_mensagens_name = "venom-mensagens-" + "1.0" + "-1"
+_old_mensagens_sha = "11fa5338a5d9b498ccb9fbe2bf992ccc10e7a1e6" + "d97c5bb290302893e1215b3f"
+assert not (root / "scripts" / (_old_mensagens_name + "-any.pkg.tar.zst.b64")).exists(), "The rejected venom-mensagens 1.0-1 package transport must not be staged in the profile"
+for _path in sorted(root.rglob("*")):
+    if not _path.is_file():
+        continue
+    if ".git" in _path.parts or "work" in _path.parts or "out" in _path.parts:
+        continue
+    _rel = _path.relative_to(root).as_posix()
+    assert _old_mensagens_name not in _rel, f"Rejected venom-mensagens 1.0-1 filename in the profile: {_rel}"
+    if _rel == "scripts/check-calamares.sh" or _path.suffix in {".b64", ".png"}:
+        continue
+    _text = _path.read_text(encoding="utf-8", errors="ignore")
+    assert _old_mensagens_name not in _text, f"Rejected venom-mensagens 1.0-1 reference found in {_rel} (1.0-2 replaced it)"
+    assert _old_mensagens_sha not in _text, f"Rejected venom-mensagens 1.0-1 sha256 found in {_rel} (1.0-2 replaced it)"
+
 # The EOS repo and keyring must not be configured anywhere.
 for _conf in ("pacman.conf", "airootfs/etc/pacman.conf", "airootfs/etc/pacman-venom.conf", "airootfs/usr/share/venom/pacman.conf"):
     _text = (root / _conf).read_text()
@@ -517,16 +546,16 @@ assert "gitlab.bigib.org/biglinux/bigicons-papient.git" in aur_builder, "bigicon
 # (published in the Venom repo, forja-updates-), staged into /repo by
 # decoding its base64 transport in scripts/ — the same transport as
 # the branding logos and the wallpaper — and the decode step must
-# verify the pinned sha256 of the approved 1.0-1 package.
+# verify the pinned sha256 of the approved 1.0-2 package.
 assert "venom-mensagens" in aur_builder, "Package staging is missing venom-mensagens (Venom's own WhatsApp+Telegram app)"
-assert "venom-mensagens-1.0-1-any.pkg.tar.zst.b64" in aur_builder, "build-aur-packages.sh must decode the staged venom-mensagens package into /repo"
-assert "11fa5338a5d9b498ccb9fbe2bf992ccc10e7a1e6d97c5bb290302893e1215b3f" in aur_builder, "build-aur-packages.sh must verify the staged venom-mensagens package against its pinned sha256"
+assert "venom-mensagens-1.0-2-any.pkg.tar.zst.b64" in aur_builder, "build-aur-packages.sh must decode the staged venom-mensagens package into /repo"
+assert "682a36d2a8abe3af72affe5fb98e90b73d3d109251950f0fdfd9ae5687603b6b" in aur_builder, "build-aur-packages.sh must verify the staged venom-mensagens package against its pinned sha256"
 import base64 as _b64_pkg
 import hashlib as _hashlib_pkg
-_mensagens_b64 = root / "scripts/venom-mensagens-1.0-1-any.pkg.tar.zst.b64"
-assert _mensagens_b64.exists(), "Staged venom-mensagens package transport (scripts/venom-mensagens-1.0-1-any.pkg.tar.zst.b64) is missing"
+_mensagens_b64 = root / "scripts/venom-mensagens-1.0-2-any.pkg.tar.zst.b64"
+assert _mensagens_b64.exists(), "Staged venom-mensagens package transport (scripts/venom-mensagens-1.0-2-any.pkg.tar.zst.b64) is missing"
 _mensagens_pkg = _b64_pkg.b64decode(_mensagens_b64.read_text())
-assert len(_mensagens_pkg) == 85594 and _hashlib_pkg.sha256(_mensagens_pkg).hexdigest() == "11fa5338a5d9b498ccb9fbe2bf992ccc10e7a1e6d97c5bb290302893e1215b3f", "Staged venom-mensagens package does not match the approved 1.0-1 package (size/sha256)"
+assert len(_mensagens_pkg) == 85804 and _hashlib_pkg.sha256(_mensagens_pkg).hexdigest() == "682a36d2a8abe3af72affe5fb98e90b73d3d109251950f0fdfd9ae5687603b6b", "Staged venom-mensagens package does not match the approved 1.0-2 package (size/sha256)"
 
 iso_packages = [line.strip() for line in (root / "packages.x86_64").read_text().splitlines() if line.strip() and not line.lstrip().startswith("#")]
 assert not ({"papirus-folders", "bibata-cursor-theme", "bigicons-papient", "calamares", "shelly", "grub-btrfs-git", "ckbcomp"} & set(iso_packages)), "AUR packages are appended dynamically by build-iso.sh; do not duplicate them in packages.x86_64"
