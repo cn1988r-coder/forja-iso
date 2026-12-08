@@ -7,7 +7,7 @@
      apps act as launchers and running windows are grouped under their icon.
      The whisker button icon is "venom-menu": the round serpent-face logo
      (build-iso.sh generates usr/share/icons/hicolor/256x256/apps/
-     venom-menu.png from the Calamares branding art; venom-pacstrap
+     venom-menu.png from the Venom branding art; venom-pacstrap
      copies it into the installed system).
      The bar FLOATS (length 97, position p=10; margins ~20px per
      side). Its END corners stay SQUARE — Carlos, Dec 8, 2026: the
