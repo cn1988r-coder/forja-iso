@@ -42,6 +42,32 @@ for _path in sorted(root.rglob("*")):
     assert "endeavour" not in _rel.lower() and "eos-" not in _rel.lower(), f"Endeavour filename in the profile: {_rel}"
     assert "dracut" not in _rel.lower(), f"dracut filename in the profile: {_rel}"
     assert "splash.png" not in _rel.lower(), f"Boot splash image in the profile: {_rel} (Venom has no branded boot image yet)"
+
+# --- NO FERDIUM: Venom Mensagens replaces it, no duplicated apps ---
+# Carlos, Dec 8, 2026: "tira o Ferdium, fica só o Venom Mensagens" —
+# the old messaging app must not be built, staged, installed, pinned
+# or referenced anywhere in the profile. Same scan shape as the
+# Endeavour scan above, but README.md is NOT excluded here (it no
+# longer mentions the app either). Excluded, with reason:
+#   * scripts/check-calamares.sh — this file itself (its grep
+#     patterns name the forbidden string).
+#   * *.b64 / *.png — base64-encoded / binary images, not text; the
+#     forbidden substring could appear in encoded data by chance.
+#   * .git, scripts/work, scripts/out — version control / build
+#     output, not the profile.
+_no_ferdium = re.compile(r"ferdium", re.IGNORECASE)
+for _path in sorted(root.rglob("*")):
+    if not _path.is_file():
+        continue
+    if ".git" in _path.parts or "work" in _path.parts or "out" in _path.parts:
+        continue
+    _rel = _path.relative_to(root).as_posix()
+    if _rel == "scripts/check-calamares.sh" or _path.suffix in {".b64", ".png"}:
+        continue
+    _text = _path.read_text(encoding="utf-8", errors="ignore")
+    assert not _no_ferdium.search(_text), f"Ferdium reference found in {_rel} (Venom Mensagens replaced it)"
+    assert "ferdium" not in _rel.lower(), f"Ferdium filename in the profile: {_rel}"
+
 # The EOS repo and keyring must not be configured anywhere.
 for _conf in ("pacman.conf", "airootfs/etc/pacman.conf", "airootfs/etc/pacman-venom.conf", "airootfs/usr/share/venom/pacman.conf"):
     _text = (root / _conf).read_text()
@@ -169,7 +195,6 @@ assert {"base", "linux-lts", "linux-firmware", "intel-ucode", "amd-ucode", "mkin
 assert not any("plank" in p or "brave" in p or "ashyterm" in p for p in packages), "Installed manifest must not contain Plank, Brave or ashyterm"
 assert {"firefox", "shelly"} <= set(packages), "Installed manifest must include Firefox (browser) and Shelly (store)"
 assert "calamares" not in packages and "calamares-git" not in packages, "Calamares is a live-ISO-only package"
-assert {"ferdium"}.isdisjoint(packages), "Ferdium must be appended from the generated ISO repository"
 assert {"venom-mensagens"}.isdisjoint(packages), "Venom Mensagens must be appended from the generated ISO repository"
 assert not any("pamac" in pkg for pkg in packages), "Pamac was removed: Shelly is the only store"
 assert "snapd" not in packages, "Snap was removed: the store uses Flatpak and Arch Linux only, no Snap"
@@ -215,22 +240,22 @@ assert generated_packages is not None, "ISO builder must declare its additional 
 generated_package_names = {line.strip() for line in generated_packages.group(1).splitlines() if line.strip() and not line.lstrip().startswith("#")}
 # packages.x86_64 is already the complete static live list, so the
 # builder appends ONLY the AUR packages (built locally in /repo).
-assert generated_package_names == {"ferdium", "papirus-folders", "bibata-cursor-theme", "bigicons-papient", "calamares", "shelly", "grub-btrfs-git", "ckbcomp"}, f"Generated live packages must be exactly the AUR set, found: {sorted(generated_package_names)}"
+assert generated_package_names == {"papirus-folders", "bibata-cursor-theme", "bigicons-papient", "calamares", "shelly", "grub-btrfs-git", "ckbcomp"}, f"Generated live packages must be exactly the AUR set, found: {sorted(generated_package_names)}"
 assert not any(p.startswith("mate-") for p in generated_package_names), "Generated live packages must not contain MATE packages"
 assert not any("plank" in p or "brave" in p or "ashyterm" in p for p in generated_package_names), "Generated live packages must not contain Plank, Brave or ashyterm"
 assert 'repo-add -n "${REPO_SRC}/venom-aur.db.tar.gz" "${aur_packages[@]}"' in build_script, "Build must generate a database matching the live repository name"
 assert "file:///repo" in build_script and "[venom-aur]" in build_script, "mkarchiso repository name/path mismatch"
 assert "/usr/share/venom/repo" in build_script, "AUR packages must be embedded for the live installer"
-assert "installed-packages.x86_64" in build_script and "ferdium" in build_script, "AUR applications must be installed into the target system"
+assert "installed-packages.x86_64" in build_script and "venom-mensagens" in build_script, "AUR applications must be installed into the target system"
 installed_append = re.search(r'cat >> "\$PROFILE/airootfs/usr/share/venom/installed-packages\.x86_64" <<\'EOF\'\n(.*?)\nEOF', build_script, re.S)
 assert installed_append is not None, "ISO builder must declare its additional installed-system packages"
 installed_append_names = {line.strip() for line in installed_append.group(1).splitlines() if line.strip() and not line.lstrip().startswith("#")}
 # The builder appends ONLY the repository packages the source manifest
-# deliberately leaves out: Ferdium, grub-btrfs-git and Venom's own
+# deliberately leaves out: grub-btrfs-git and Venom's own
 # venom-mensagens (a fresh install must already come with it — Carlos,
-# Dec 8, 2026). Their repo-only dependencies (electron43, electron)
-# resolve from [extra] at pacstrap time and are NOT manifest entries.
-assert installed_append_names == {"ferdium", "grub-btrfs-git", "venom-mensagens"}, f"Generated installed packages must be exactly Ferdium, grub-btrfs-git and venom-mensagens, found: {sorted(installed_append_names)}"
+# Dec 8, 2026). Its repo-only dependency (electron) resolves from
+# [extra] at pacstrap time and is NOT a manifest entry.
+assert installed_append_names == {"grub-btrfs-git", "venom-mensagens"}, f"Generated installed packages must be exactly grub-btrfs-git and venom-mensagens, found: {sorted(installed_append_names)}"
 assert "pamac" not in build_script.lower(), "Pamac must not be built or installed (Shelly is the only store)"
 assert "calamares/branding" in build_script, "build-iso.sh must copy the Calamares branding into the live ISO"
 assert 'airootfs/etc/calamares/settings.conf' in build_script, "build-iso.sh must install the Calamares settings into the live ISO"
@@ -472,7 +497,7 @@ apply_text = (root / "airootfs/usr/local/bin/venom-apply-desktop").read_text()
 assert "Refusing to continue: target /etc/skel/" in apply_text, "venom-apply-desktop must refuse an incomplete target skel"
 
 aur_builder = (root / "scripts/build-aur-packages.sh").read_text()
-for package in ("ferdium", "papirus-folders", "python-clickgen", "bibata-cursor-theme", "calamares", "shelly", "grub-btrfs-git", "ckbcomp"):
+for package in ("papirus-folders", "python-clickgen", "bibata-cursor-theme", "calamares", "shelly", "grub-btrfs-git", "ckbcomp"):
     assert f"build_aur {package}" in aur_builder, f"AUR build is missing {package}"
 # bigicons-papient is NOT in the AUR (AUR RPC returns resultcount 0), so
 # it is NOT built via build_aur: it is built from BigLinux's own PKGBUILD
@@ -596,7 +621,7 @@ assert 'pacman -Qp "$package_file" | awk \'{print $1}\'' in build_script, "AUR a
 required_block = re.search(r"required_packages=\(\s*(.*?)\s*\)", build_script, re.S)
 assert required_block is not None, "Build script must declare the required AUR package list"
 required_names = set(re.findall(r"[A-Za-z0-9@._+-]+", required_block.group(1)))
-assert required_names == {"ferdium", "papirus-folders", "bibata-cursor-theme", "bigicons-papient", "calamares", "shelly", "grub-btrfs-git", "ckbcomp", "venom-mensagens"}, "Build script required package list is incomplete or unexpected"
+assert required_names == {"papirus-folders", "bibata-cursor-theme", "bigicons-papient", "calamares", "shelly", "grub-btrfs-git", "ckbcomp", "venom-mensagens"}, "Build script required package list is incomplete or unexpected"
 assert "ckbcomp" in build_script, "ckbcomp (Calamares keyboard preview) must be appended to the live ISO packages"
 assert "!= 6" not in build_script, "Do not assume every AUR build emits exactly one package"
 
@@ -924,7 +949,7 @@ assert '<property name="show-tray-icon" type="bool" value="false"/>' in pm, "Pow
 assert '<property name="show-panel-label" type="int" value="0"/>' in pm, "Battery must show as icon only, with no percentage label"
 assert "loja-venom.desktop" in panel, "Whisker favorites must include Loja Venom (loja-venom.desktop), not Pamac"
 assert "com.shellyorg.shelly.desktop" not in panel, "Whisker favorites must not include Shelly's own desktop file (the store is Loja Venom)"
-assert "ferdium.desktop" in panel, "Whisker favorites must include Ferdium (WhatsApp and other chats)"
+assert "venom-mensagens.desktop" in panel, "Whisker favorites must include Venom Mensagens (WhatsApp + Telegram)"
 # Organized Whisker menu (not the jumbled defaults): fixed size, one clean
 # line per favorite, no "Recently Used" page, search top / categories right /
 # commands bottom, categories sorted, no hover-switching.
@@ -954,7 +979,7 @@ for prop in ("launcher-show-description", "hover-switch-category", "favorites-in
              "show-command-switchuser", "show-command-restart"):
     assert f'<property name="{prop}" type="bool" value="false"/>' in panel, f"Whisker menu must set {prop}=false"
 docklike = (root / "airootfs/etc/skel/.config/xfce4/panel/docklike-2.rc").read_text()
-assert "ferdium" in docklike, "Docklike Taskbar must pin Ferdium"
+assert "venom-mensagens" in docklike, "Docklike Taskbar must pin Venom Mensagens"
 assert "xfce4-settings-manager" in docklike, "Docklike Taskbar must pin the Settings gear (xfce4-settings-manager)"
 assert 'value="shelly.desktop"' not in panel, "Whisker favorites must use the Loja Venom desktop file loja-venom.desktop, not shelly.desktop"
 assert "pamac" not in panel.lower(), "Whisker favorites must not include Pamac"
@@ -964,7 +989,7 @@ for forbidden in ("brave", "ashyterm", "plank", "comm-menu", "forja", "bigcommun
 docklike_path = root / "airootfs/etc/skel/.config/xfce4/panel/docklike-2.rc"
 assert docklike_path.exists(), "Docklike pinned-apps config is missing"
 docklike = docklike_path.read_text(encoding="utf-8")
-assert "pinned=thunar;firefox;xfce4-terminal;ferdium;xfce4-settings-manager" in docklike, "Docklike must pin thunar;firefox;xfce4-terminal;ferdium;xfce4-settings-manager"
+assert "pinned=thunar;firefox;xfce4-terminal;venom-mensagens;xfce4-settings-manager" in docklike, "Docklike must pin thunar;firefox;xfce4-terminal;venom-mensagens;xfce4-settings-manager"
 assert "brave" not in docklike and "ashyterm" not in docklike, "Docklike must not pin Brave or ashyterm"
 assert "forceIconSize=false" in docklike, "Docklike must not force a fixed icon size (icons scale with the 40px panel, like Big Linux)"
 assert "showPreviews=true" in docklike, "Docklike must show window previews on hover"

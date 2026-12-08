@@ -33,8 +33,6 @@ build_aur() {
   find "/tmp/aurbuild/${pkg}" -maxdepth 1 -name '*.pkg.tar.zst' -exec cp {} /repo/ \;
 }
 
-build_aur ferdium
-
 # The upstream Papirus release tags are signed by SmartFinn's key.
 # GitHub identifies this signing key as AB6D54C1C16D2507; import it into
 # the unprivileged builder keyring before makepkg verifies the signed tag.
