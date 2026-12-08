@@ -12,7 +12,7 @@ systemctl enable lightdm.service
 systemctl enable pacman-init.service
 systemctl set-default graphical.target
 
-# Garante usuario live sem senha para rodar o Calamares
+# Garante usuario live sem senha para rodar o instalador
 if ! id -u liveuser >/dev/null 2>&1; then
   useradd -m -G wheel,network,audio,video,storage -s /bin/bash liveuser
   passwd -d liveuser
@@ -27,8 +27,8 @@ usermod -aG autologin liveuser
 
 # Venom scripts must be executable in the live ISO. Git stores every file
 # as 0644 (the web UI cannot set the executable bit), and mkarchiso copies
-# airootfs with those modes — so without this, Calamares cannot run
-# venom-pacstrap / venom-apply-desktop (shellprocess execs them directly,
+# airootfs with those modes — so without this, the installer cannot run
+# venom-pacstrap / venom-apply-desktop (it execs them directly,
 # no shell), venom-os-release is skipped by its [[ -x ]] guard, and the
 # Sobre app cannot launch from its icon. Fix it at build time, here:
 # chmod the Venom commands in the live system. The installed system is
@@ -37,7 +37,7 @@ chmod 0755 /usr/local/bin/venom /usr/local/bin/venom-* || true
 
 # The installer launcher must be executable in the live system: XFCE shows
 # the "untrusted application launcher" dialog for a non-executable .desktop
-# file on the Desktop, so a double-click never opens Calamares (QEMU retest
+# file on the Desktop, so a double-click never opens the installer (QEMU retest
 # of build #119, Dec 6, 2026 — the dialog appeared, and once trusted the
 # installer still never opened because of the branding key below). Git
 # stores every file as 0644 (the web UI cannot set the executable bit),
@@ -64,7 +64,7 @@ fi
 # Nautilus mechanism, not xfdesktop's), as the live user, on a private
 # session bus, before any user session exists. It must run AFTER the
 # chmod block above because the checksum covers the final file bytes
-# (Exec=pkexec calamares), and the value is read back and verified —
+# (Exec=pkexec /usr/local/bin/venom-installer), and the value is read back and verified —
 # a mismatch fails the build loudly instead of shipping an installer
 # icon that opens a warning dialog. runuser keeps root's environment,
 # so HOME is set explicitly: gio writes the metadata database under
@@ -143,9 +143,9 @@ chmod 0440 /etc/sudoers.d/99-wheel-nopasswd
 # no other language is installed. Every other UTF-8 locale line in
 # locale.gen is commented out first, then only pt_BR.UTF-8 is enabled.
 # Verified on real Arch: after this, `locale -a` shows only C/POSIX plus
-# pt_BR.utf8, so the Calamares language list offers only Português (Brasil).
-# The installer UI opens in pt-BR, and Calamares guesses the Brazilian
-# keyboard layout (br, ABNT2) from the pt_BR locale. Console keymap is
+# pt_BR.utf8, so the live system offers only Português (Brasil).
+# The installer UI opens in pt-BR, and the installer's default keyboard
+# is the Brazilian layout (br, ABNT2). Console keymap is
 # Brazilian ABNT2 (br-abnt2.map.gz ships in the kbd package).
 sed -i -e 's/^[^#].*UTF-8/#&/' -e 's/^#pt_BR.UTF-8 UTF-8/pt_BR.UTF-8 UTF-8/' /etc/locale.gen
 locale-gen
