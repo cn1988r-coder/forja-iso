@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-target_root="${1:?Calamares did not provide the target root mount point}"
+target_root="${1:?usage: venom-pacstrap <target root mount point>}"
 packages_file="/usr/share/venom/installed-packages.x86_64"
 clean_pacman_conf="/usr/share/venom/pacman.conf"
 
@@ -49,7 +49,8 @@ pacman-key --gpgdir "$target_root/etc/pacman.d/gnupg" --init
 pacman-key --gpgdir "$target_root/etc/pacman.d/gnupg" --populate archlinux
 pacstrap -K -C /etc/pacman.conf "$target_root" "${packages[@]}"
 
-# Live hostname for the installed system (Calamares has no hostname step).
+# Live hostname for the installed system (venom-installer writes the
+# user's chosen hostname later, in its user step).
 install -d "$target_root/etc"
 echo "venom" > "$target_root/etc/hostname"
 
@@ -62,17 +63,18 @@ date +%Y-%m-%d > "$target_root/etc/venom-install-date"
 # ships an xfce-wayland session (no labwc installed), which LightDM picks
 # by default and fails at login; the target must default to the X11 `xfce`
 # session instead. No autologin here — liveuser does not exist on the
-# installed system, and Calamares sets the target autologin itself.
+# installed system, and venom-installer sets no autologin on the target.
 install -d "$target_root/etc/lightdm/lightdm.conf.d"
 printf '[Seat:*]\nuser-session=xfce\n' > "$target_root/etc/lightdm/lightdm.conf.d/20-venom-session.conf"
 
 # Venom desktop for the installed system — step 1 of 2 (primary mechanism).
 # pacstrap installs packages only; it does NOT copy the live ISO's /etc/skel,
 # so without this the installed system would start with stock XFCE defaults.
-# The Calamares `users` step runs AFTER pacstrap in calamares/settings.conf
-# and creates the new user with useradd -m, which copies /etc/skel into the
-# new home — so the Venom panel, desktop-icons, Thunar and GTK config must
-# already be in the target's /etc/skel before `users` runs. Copy the whole
+# The installer's user step runs AFTER pacstrap in venom-installer's
+# step sequence and creates the new user with useradd -m, which copies
+# /etc/skel into the new home — so the Venom panel, desktop-icons,
+# Thunar and GTK config must already be in the target's /etc/skel
+# before the user is created. Copy the whole
 # config directories (panel + docklike + desktop icons + Thunar actions +
 # GTK theme + Shelly store settings), which customize_airootfs.sh
 # generated into the live /etc/skel at ISO build time.
@@ -174,8 +176,8 @@ GRUB_EOF
 #      defaults written above), so no grub-mkconfig — at install time
 #      or later on the installed system — ever adds entries for other
 #      systems found on other disks/partitions.
-#   2. When an existing ESP is reused instead of formatted (Calamares
-#      replace / alongside / manual modes keep the ESP as-is), foreign
+#   2. When an existing ESP is reused instead of formatted (the
+#      install keeps the ESP as-is), foreign
 #      vendor bootloaders (EFI/Manjaro, EFI/ubuntu, ...) survive on it.
 #      Remove ONLY the known foreign vendor dirs from the TARGET's
 #      ESP — never EFI/BOOT (the fallback path Venom itself installs)

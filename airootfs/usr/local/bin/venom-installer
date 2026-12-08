@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-# Instalador do Venom OS — instalador gráfico próprio do Venom OS
-# (substitui o Calamares como interface de instalação).
+# Instalador do Venom OS — instalador gráfico próprio do Venom OS.
 #
 # Aplicativo Python/GTK4, no mesmo estilo do venom-sobre: arquivo único
 # em /usr/local/bin, executado como root via pkexec (veja
@@ -9,11 +8,11 @@
 #
 # O trabalho pesado NÃO é reimplementado aqui: os pacotes são instalados
 # por /usr/local/bin/venom-pacstrap (a trava anti-Arch-puro) e a área de
-# trabalho é aplicada por /usr/local/bin/venom-apply-desktop — os mesmos
-# scripts que o Calamares chamava. O restante reproduz, passo a passo, a
-# sequência de execução que estava em calamares/settings.conf; o mapa
-# completo Calamares -> venom-installer está em venom-installer-MAPPING.md
-# (no repositório do perfil).
+# trabalho é aplicada por /usr/local/bin/venom-apply-desktop. O restante
+# executa, passo a passo, a sequência de instalação do Venom OS:
+# partição, montagem, pacotes, identificador, fuso, teclado, idioma,
+# tabela de montagem, usuário, área de trabalho, rede, tela de login,
+# relógio, serviços, imagem de inicialização, bootloader e desmontagem.
 import os
 import re
 import subprocess
@@ -32,7 +31,6 @@ PACSTRAP = "/usr/local/bin/venom-pacstrap"
 APPLY_DESKTOP = "/usr/local/bin/venom-apply-desktop"
 LOGO_CANDIDATES = (
     "/usr/share/venom-installer/venom-icon.png",
-    "/etc/calamares/branding/venom/venom-icon.png",
 )
 DEFAULT_TIMEZONE = "America/Sao_Paulo"
 DEFAULT_LOCALE = "pt_BR.UTF-8"
@@ -50,7 +48,7 @@ SERVICE_UNITS = (
     "venom-recovery-setup.service",
     "fstrim.timer",
 )
-# Subvolumes de calamares/modules/mount.conf, na mesma ordem.
+# Subvolumes Btrfs do sistema instalado, nesta ordem.
 SUBVOLUMES = (
     ("@", "/"),
     ("@home", "/home"),
@@ -175,10 +173,8 @@ def total_ram_mib():
 def swapfile_size_mib():
     """Tamanho do arquivo de troca.
 
-    O Calamares calcula esse tamanho com uma heurística interna do
-    módulo de partição (não está em nenhum arquivo de configuração do
-    perfil). Aproximação documentada no MAPPING: a RAM total, limitada
-    a 4 GiB, com mínimo de 512 MiB.
+    Aproximação documentada: a RAM total, limitada a 4 GiB, com
+    mínimo de 512 MiB.
     """
     return max(512, min(total_ram_mib(), 4096))
 
@@ -230,7 +226,7 @@ class InstallPlan:
 
     def __init__(self):
         self.disk = None            # dict do lsblk
-        self.swap_choice = "file"   # "file" | "none" (partition.conf)
+        self.swap_choice = "file"   # "file" | "none"
         self.keyboard = KEYBOARDS[0]
         self.fullname = ""
         self.username = ""
@@ -245,7 +241,7 @@ class InstallPlan:
 
 
 class Installer:
-    """A sequência de instalação (espelho do exec de settings.conf)."""
+    """A sequência de instalação do Venom OS (passos em STEPS)."""
 
     def __init__(self, plan, log_cb, step_cb):
         self.plan = plan
@@ -292,7 +288,7 @@ class Installer:
               ["mkfs.btrfs", "-f", "-L", "VENOM", self.root_part])
 
     def step_mount(self):
-        """mount: subvolumes de mount.conf + montagens com as opções dele."""
+        """mount: cria os subvolumes Btrfs e monta com as opções acima."""
         plan = self.plan
         r = self.runner
         root = self.root_part
@@ -327,7 +323,7 @@ class Installer:
                   ["mount", "-o", EFI_OPTS, self.efi_part, efi_dest])
 
     def step_pacstrap(self):
-        """shellprocess@pacstrap: venom-pacstrap, sem reimplementar."""
+        """pacstrap: venom-pacstrap, sem reimplementar."""
         self.runner.run("Instalação dos pacotes",
                         [PACSTRAP, TARGET])
 
@@ -347,7 +343,7 @@ class Installer:
             os.symlink("/etc/machine-id", link)
 
     def step_locale(self):
-        """locale: fuso horário padrão de locale.conf (America/Sao_Paulo)."""
+        """locale: fuso horário escolhido (padrão America/Sao_Paulo)."""
         zone = os.path.join(TARGET, "usr/share/zoneinfo", self.plan.timezone)
         if not os.path.exists(zone):
             raise StepError("Fuso horário",
@@ -487,7 +483,7 @@ class Installer:
         os.chmod(sudoers, 0o440)
 
     def step_apply_desktop(self):
-        """shellprocess@venom-desktop: venom-apply-desktop, como estava."""
+        """área de trabalho: venom-apply-desktop, como estava."""
         self.runner.run("Área de trabalho Venom",
                         [APPLY_DESKTOP, TARGET])
 
@@ -504,8 +500,8 @@ class Installer:
         """displaymanager: LightDM com a sessão XFCE (X11) como padrão.
 
         venom-pacstrap já grava 20-venom-session.conf; este passo só
-        garante o arquivo se ele faltar (basicSetup: false no Calamares
-        também não criava configuração nova).
+        garante o arquivo se ele faltar (o instalador não cria
+        configuração nova aqui).
         """
         conf = os.path.join(
             TARGET, "etc/lightdm/lightdm.conf.d/20-venom-session.conf")
@@ -515,19 +511,19 @@ class Installer:
                 f.write("[Seat:*]\nuser-session=xfce\n")
 
     def step_hwclock(self):
-        """hwclock: relógio de hardware em UTC (padrão do Calamares)."""
+        """hwclock: relógio de hardware em UTC (padrão do instalador)."""
         with open(os.path.join(TARGET, "etc/adjtime"), "w",
                   encoding="utf-8") as f:
             f.write("0.000000 0 0.000000\n0\nUTC\n")
 
     def step_services(self):
-        """services-systemd: ativa as unidades de services-systemd.conf."""
+        """serviços: ativa as unidades de SERVICE_UNITS no alvo."""
         self.runner.run(
             "Serviços",
             ["systemctl", f"--root={TARGET}", "enable", *SERVICE_UNITS])
 
     def step_mkinitcpio(self):
-        """shellprocess@mkinitcpio: mkinitcpio -P dentro do sistema."""
+        """mkinitcpio: mkinitcpio -P dentro do sistema."""
         self.runner.run("Imagem de inicialização",
                         ["arch-chroot", TARGET, "/usr/bin/mkinitcpio", "-P"])
 

@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # venom-apply-desktop — Venom desktop for the installed system, step 2 of 2.
 #
-# Runs from the live environment (Calamares shellprocess, dontChroot: true)
-# as "/usr/local/bin/venom-apply-desktop ${ROOT}", immediately AFTER the
-# Calamares `users` step in calamares/settings.conf — i.e. at the first point
-# in the exec sequence where the new user and their home directory exist.
-# (pacstrap runs BEFORE `users`, so venom-pacstrap cannot copy anything into
+# Runs from the live environment, called by venom-installer as
+# "/usr/local/bin/venom-apply-desktop ${ROOT}", immediately AFTER the
+# installer's user step — i.e. at the first point
+# in the step sequence where the new user and their home directory exist.
+# (pacstrap runs BEFORE the user is created, so venom-pacstrap cannot copy anything into
 # the user's home; it can only seed the target's /etc/skel, which is step 1.)
 #
 # What it does, for every regular user (UID >= 1000) already present in the
@@ -25,12 +25,12 @@
 #
 # This is the belt-and-braces half of the fix: step 1 relies on useradd -m
 # copying /etc/skel into the new home, which is standard useradd behaviour
-# but not something Calamares documents as a guarantee. This step copies
+# but not something useradd documents as a guarantee. This step copies
 # the config explicitly, so the installed desktop is the Venom bottom bar
 # even if useradd did not copy /etc/skel.
 set -Eeuo pipefail
 
-target_root="${1:?Calamares did not provide the target root mount point}"
+target_root="${1:?usage: venom-apply-desktop <target root mount point>}"
 
 if [[ ! -d "$target_root" ]]; then
   echo "Target root does not exist: $target_root" >&2
@@ -70,7 +70,7 @@ done
 # under /usr/local/lib/venom and /etc/systemd/system; pacstrap installs
 # packages only, so without this copy the target would have timeshift and
 # grub-btrfs installed but no first-boot setup and no enabled service.
-# Calamares enables the services later (services-systemd step, which runs
+# venom-installer enables the services later (its services step, which runs
 # after this one), and venom-recovery-setup.service runs once at first boot.
 for recovery_file in usr/local/lib/venom/configure-recovery etc/systemd/system/venom-recovery-setup.service etc/systemd/system/grub-btrfsd.service.d/override.conf; do
   if [[ -f "/$recovery_file" ]]; then
