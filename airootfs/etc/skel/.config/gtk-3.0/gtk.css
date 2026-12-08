@@ -1,0 +1,14 @@
+/* Venom panel SHAPE only — rounded END corners for the floating
+   bottom bar (Carlos, Dec 8, 2026: "só nos cantos... os ícones
+   deixar reto"). This file paints NOTHING else: the background it
+   names is the stock Materia-dark panel gray (#212121) the theme
+   itself uses, present only so the panel window has a defined
+   surface whose corners the radius can cut. No window, menu or
+   widget styling lives here — the CSS-override black theme
+   ("barra pretona" / venom-tema) was rejected by Carlos and must
+   never come back; scripts/check-calamares.sh locks this file to
+   the single rule below. */
+.xfce4-panel {
+  border-radius: 14px;
+  background-color: #212121;
+}
