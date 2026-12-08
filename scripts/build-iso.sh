@@ -58,9 +58,8 @@ if [[ -d "${ROOT_DIR}/calamares/branding" ]]; then
   rm -f "$PROFILE/airootfs/etc/calamares/branding/venom/"*.b64
 fi
 
-# 5. Venom snake icon for the Loja Venom launcher (and the Whisker menu
-# button, which uses the "venom" icon). Derived from the Calamares
-# branding icon: the workflows decode venom-icon.png.b64 into
+# 5. Venom snake icon for the Loja Venom launcher. Derived from the
+# Calamares branding icon: the workflows decode venom-icon.png.b64 into
 # calamares/branding/venom/venom-icon.png before the build, so no new
 # binary is stored in the profile — the text-only GitHub push still
 # carries the icon.
@@ -68,6 +67,19 @@ if [[ -f "${ROOT_DIR}/calamares/branding/venom/venom-icon.png" ]]; then
   install -D -m 0644 "${ROOT_DIR}/calamares/branding/venom/venom-icon.png" "$PROFILE/airootfs/usr/share/icons/hicolor/256x256/apps/venom.png"
 else
   echo "Warning: calamares/branding/venom/venom-icon.png not found; Loja Venom will use a fallback icon" >&2
+fi
+
+# 5b. Whisker menu (Iniciar) button icon: the round serpent-face logo
+# Carlos picked (Dec 8, 2026) — the same art as the browser icon,
+# shipped as its own icon name "venom-menu" so the Loja "venom" icon
+# is untouched. Same transport as the snake icon: the workflows decode
+# venom-menu.png.b64 into calamares/branding/venom/venom-menu.png
+# before the build; xfce4-panel.xml points the whiskermenu
+# button-icon at "venom-menu".
+if [[ -f "${ROOT_DIR}/calamares/branding/venom/venom-menu.png" ]]; then
+  install -D -m 0644 "${ROOT_DIR}/calamares/branding/venom/venom-menu.png" "$PROFILE/airootfs/usr/share/icons/hicolor/256x256/apps/venom-menu.png"
+else
+  echo "Warning: calamares/branding/venom/venom-menu.png not found; the Whisker button will use a fallback icon" >&2
 fi
 
 # 6. Valida pacotes AUR compilados em /repo

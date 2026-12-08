@@ -232,11 +232,14 @@ assert 'install -D -m 0644 "$clean_pacman_conf" "$target_root/etc/pacman.conf"' 
 assert "central-arch" not in pacstrap_script, "Stale Central Arch name remains in venom-pacstrap"
 # Full-distro install, not a bare Arch install: pacstrap installs the whole
 # 83-package manifest (base + XFCE + Thunar + Firefox + Shelly + Flatpak +
-# LightDM + GRUB + Btrfs + Timeshift + cronie + WiFi + drivers + python/python-gobject for the Sobre Venom OS panel + bigicons-papient for the BigCommunity icon theme), and the target is branded Venom OS in GRUB.
+# LightDM + GRUB + Btrfs + Timeshift + cronie + WiFi + drivers + python/python-gobject for the Sobre Venom OS panel + xorg-xrandr for the Modo Noturno tool + bigicons-papient for the BigCommunity icon theme), and the target is branded Venom OS in GRUB.
+# xfce4-taskmanager is deliberately NOT in the set: Carlos (Dec 7, 2026)
+# ordered the stock XFCE system monitor removed — only Venom's own panel stays.
 assert 'GRUB_DISTRIBUTOR="Venom OS"' in pacstrap_script, "Installed GRUB must be branded Venom OS"
 assert "GRUB_BACKGROUND" not in pacstrap_script, "Installed GRUB must not reference a background image (no branded boot image yet)"
 assert 'packages_file="/usr/share/venom/installed-packages.x86_64"' in pacstrap_script, "pacstrap must install from the Venom OS manifest, not just base"
 assert len(packages) == 83, "Installed-packages manifest must contain the full 83-package distro set (82 + bigicons-papient for the BigCommunity icon theme)"
+assert "xfce4-taskmanager" not in packages, "xfce4-taskmanager must stay out (Carlos: only the Venom system panel, no stock XFCE monitor)"
 assert {"timeshift", "cronie"} <= set(packages), "Installed system is missing Timeshift or cronie (snapshot scheduling)"
 assert "fastfetch" in packages, "Installed system is missing fastfetch"
 assert "flatpak" in packages, "Installed system is missing flatpak (Loja Venom needs it for the Flatpak source)"
@@ -279,7 +282,17 @@ check_text = (root / "airootfs/usr/local/bin/venom-check").read_text()
 assert "--noconfirm" not in check_text, "venom-check must never install anything"
 assert "venom-update" in check_text, "venom-check must point to venom-update for installing"
 update_text = (root / "airootfs/usr/local/bin/venom-update").read_text()
-assert '"venom"' in update_text, "venom-update must filter updates to the venom repo only"
+# Regression guard (Dec 7, 2026 bug): the update commands must filter to
+# the venom repo with `pacman -Sl venom` (positional output, the same in
+# every language) and must NEVER parse `pacman -Si` labels — "Repository"/
+# "Version" are translated (pt-BR: "Repositório"/"Versão"), so the old
+# label parsing matched nothing and venom-update/venom-check/venom always
+# reported "Nenhuma atualização do Venom." even when updates existed.
+for _fixed_cmd in ("venom-update", "venom-check", "venom"):
+    _fixed_text = (root / f"airootfs/usr/local/bin/{_fixed_cmd}").read_text()
+    _fixed_calls = [line for line in _fixed_text.splitlines() if "pacman " in line and not line.strip().startswith("#")]
+    assert any("-Sl venom" in line for line in _fixed_calls), f"{_fixed_cmd} must list the venom repo packages with -Sl venom (positional, locale-safe)"
+    assert not any("-Si" in line for line in _fixed_calls), f"{_fixed_cmd} must not parse pacman -Si labels (Repository/Version are translated)"
 pacman_calls = [line for line in update_text.splitlines() if "pacman " in line and not line.strip().startswith("#")]
 assert not any("-Syu" in line for line in pacman_calls), "venom-update must never run a full system upgrade"
 install_text = (root / "airootfs/usr/local/bin/venom-install").read_text()
@@ -311,6 +324,47 @@ assert "Exec = /usr/local/bin/venom-os-release" in hook_text, "os-release hook m
 assert '["/usr/local/bin/venom-os-release"]="0:0:755"' in profiledef_text, "profiledef must mark venom-os-release executable"
 customize_text = (root / "airootfs/root/customize_airootfs.sh").read_text()
 assert "/usr/local/bin/venom-os-release" in customize_text, "Live system must identify as Venom OS in customize_airootfs.sh"
+
+# --- Performance tuning (Carlos: XFCE super fast, max optimization, Dec 7) ---
+# Compositor: no vsync wait, outline-only window move/resize (weak hardware).
+assert '<property name="vblank_mode" type="string" value="off"/>' in customize_text, "xfwm4 vblank_mode must be off (performance tuning)"
+assert '<property name="box_move" type="bool" value="true"/>' in customize_text, "xfwm4 box_move must be on (performance tuning)"
+assert '<property name="box_resize" type="bool" value="true"/>' in customize_text, "xfwm4 box_resize must be on (performance tuning)"
+# GTK animations off in both settings.ini heredocs (instant menus/windows).
+assert customize_text.count("gtk-enable-animations=false") == 2, "gtk-enable-animations=false must be in both gtk-3.0 and gtk-4.0 settings.ini"
+# Kernel/IO/journal tuning files ship in the live airootfs...
+_sysctl = root / "airootfs/etc/sysctl.d/99-venom-tuning.conf"
+assert _sysctl.exists(), "Missing sysctl performance tuning file"
+_sysctl_text = _sysctl.read_text()
+for _kv in ("vm.swappiness=10", "vm.dirty_background_ratio=5", "vm.dirty_ratio=10", "vm.vfs_cache_pressure=50", "vm.page-cluster=0", "kernel.nmi_watchdog=0"):
+    assert _kv in _sysctl_text, f"sysctl tuning missing {_kv}"
+_udev = root / "airootfs/etc/udev/rules.d/60-venom-ioscheduler.rules"
+assert _udev.exists() and 'ATTR{queue/scheduler}="none"' in _udev.read_text(), "Missing SSD I/O scheduler udev rule"
+_journal = root / "airootfs/etc/systemd/journald.conf.d/99-venom-limits.conf"
+assert _journal.exists() and "SystemMaxUse=100M" in _journal.read_text(), "Missing journald size caps"
+# Shutdown must not stall on the stock 90s stop timeout (weak hardware).
+_mgr = root / "airootfs/etc/systemd/system.conf.d/10-venom-timeouts.conf"
+assert _mgr.exists() and "DefaultTimeoutStopSec=15s" in _mgr.read_text(), "Missing systemd manager stop-timeout tuning"
+# ...and venom-pacstrap copies them into the installed system (the
+# live-only volatile-storage.conf must never be installed).
+for _f in ("99-venom-tuning.conf", "60-venom-ioscheduler.rules", "99-venom-limits.conf", "10-venom-timeouts.conf"):
+    assert _f in pacstrap_script, f"venom-pacstrap must copy {_f} into the installed system"
+assert "journald.conf.d/volatile-storage.conf" not in pacstrap_script, "venom-pacstrap must NOT install the live-only volatile journal config"
+# Icon caches must be regenerated at build time for the themes that
+# customize_airootfs.sh creates/modifies AFTER pacstrap (the venom
+# overlay is generated there and would ship with no cache at all,
+# Papirus-Dark is recolored by papirus-folders, hicolor receives the
+# build-iso.sh app icons) — without a valid icon-theme.cache, GTK
+# re-scans the theme directories on icon lookups at every login.
+assert "gtk-update-icon-cache -f" in customize_text, "customize_airootfs.sh must regenerate icon caches at build time"
+assert "for _venom_theme in venom Papirus-Dark hicolor" in customize_text, "icon cache refresh must cover the venom, Papirus-Dark and hicolor themes"
+# Tumbler video thumbnailers must be capped at 100 MiB in the live
+# system (stock MaxFileSize=0 decodes multi-GB videos for a thumbnail
+# and stalls the weak CPU) and venom-pacstrap must carry the edited
+# tumbler.rc into the installed system.
+assert customize_text.count("MaxFileSize=104857600") == 2, "customize_airootfs.sh must cap both tumbler video thumbnailers at 100 MiB"
+assert "FfmpegThumbnailer" in customize_text and "GstThumbnailer" in customize_text, "tumbler cap must target the Ffmpeg and Gst thumbnailer sections"
+assert "xdg/tumbler/tumbler.rc" in pacstrap_script, "venom-pacstrap must copy the capped tumbler.rc into the installed system"
 
 # --- Live mirrors, keyring, WiFi, hostname, clock (full audit, Dec 6, 2026) ---
 # Without uncommented mirrors the live pacman cannot sync and venom-pacstrap
@@ -376,7 +430,7 @@ assert 'name="image-path" type="string" value="/usr/share/backgrounds/venom/veno
 # container); xfconf kept only the empty one, so the panel read NULL for
 # the first plugin and halted all plugin loading (empty panel). Each
 # plugin-N must be defined exactly once, value + sub-properties nested.
-for _n in (1, 2, 4, 5, 6, 7, 8, 9, 10, 11):
+for _n in (1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13):
     assert _panel_text.count(f'name="plugin-{_n}"') == 1, f"Panel must define plugin-{_n} exactly once (no duplicate empty container)"
 # Clipman: the panel looks the plugin up by .desktop filename, and the
 # package ships xfce4-clipman-plugin.desktop, not clipman.desktop — so
@@ -430,7 +484,7 @@ assert not any("plank" in p or "brave" in p or "ashyterm" in p for p in iso_pack
 assert "snapd" not in iso_packages, "Live ISO package list must not contain Snap (Flatpak and Arch Linux only)"
 assert {"mkinitcpio-nfs-utils", "nbd", "curl", "gnupg", "openssl", "pv"} <= set(iso_packages), "Archiso PXE hooks are missing their official runtime dependencies"
 assert len(iso_packages) == len(set(iso_packages)), "ISO package list contains duplicates"
-assert len(iso_packages) == 137, "ISO package list must contain the full 137-package live set (update this count when the live list changes)"
+assert len(iso_packages) == 136, "ISO package list must contain the full 136-package live set (update this count when the live list changes)"
 # Live list additions vs the old Arch profile (the flat profile has no
 # releng base underneath, so filesystem tools, firmware and the boot
 # entries' packages must be listed explicitly here).
@@ -494,6 +548,7 @@ assert "KEYMAP=br-abnt2" in customize_text, "Live console keymap br-abnt2 is mis
 assert "s/^[^#].*UTF-8/#&/" in customize_text, "Live ISO must disable all non-Brazilian locales in customize_airootfs.sh"
 assert "en_US" not in customize_text, "No other locale (en_US) may be enabled in customize_airootfs.sh"
 assert "gtk-4.0/gtk.css" in customize_text, "customize_airootfs.sh must copy the Venom GTK4 accent to the live user"
+assert "cp /etc/skel/.config/gtk-3.0/gtk.css /home/liveuser/.config/gtk-3.0/gtk.css" in customize_text, "customize_airootfs.sh must copy the shape-only panel gtk-3.0/gtk.css to the live user"
 assert ".config/shelly" in customize_text, "customize_airootfs.sh must copy the Shelly settings to the live user"
 assert "xfce4-panel.xml" in customize_text and "docklike-2.rc" in customize_text and "xfce4-desktop.xml" in customize_text and "uca.xml" in customize_text and "xfwm4.xml" in customize_text, "customize_airootfs.sh must copy the skel panel/desktop/Thunar/xfwm4 config to the live user"
 assert "xfce4" in customize_text and "Thunar" in customize_text, "customize_airootfs.sh must copy the skel XFCE/Thunar config to an existing live user"
@@ -585,6 +640,40 @@ assert shelly_cfg.get("ThemeMode") == "system", "Shelly must run in system theme
 gtk_css = root / "airootfs/etc/skel/.config/gtk-4.0/gtk.css"
 assert gtk_css.exists(), "Venom GTK4 accent override is missing from /etc/skel"
 assert "accent_bg_color #2588ff" in gtk_css.read_text(encoding="utf-8"), "GTK4 accent must be Venom blue #2588ff"
+
+# --- Rejected black theme REMOVED (Carlos, Dec 8, 2026) + the ONE
+# allowed gtk.css exception: panel SHAPE only ---
+# The CSS-override theme ("barra pretona" / venom-tema 1.0-1.1) was
+# rejected by Carlos on his installed v1 and ordered removed, back to
+# the stock v1 look: no user gtk.css paints the windows or menus, the
+# bar is stock Materia-dark, the GTK4 file in skel is ONLY the Shelly
+# accent above (the exact v1 file), and the Docklike indicators are
+# the stock v1 values — the v1 docklike-2.rc carries no
+# indicatorColor keys at all (the active indicator takes the theme
+# color by default) and the stock gray inactiveColor.
+# The single exception Carlos approved afterwards (Dec 8, 2026):
+# skel .config/gtk-3.0/gtk.css MAY exist, but ONLY as the panel-shape
+# file that rounds the floating bar's END corners — one rule, the
+# .xfce4-panel selector, border-radius 14px, and the stock Materia
+# panel gray #212121 as its background (the color the theme itself
+# paints the panel; it is named only so the radius has a surface to
+# cut). The guard below analyzes the file's RULES (comments stripped:
+# prose may name the rejected theme, rules may not revive it) and
+# fails on any other selector, any other color, or any signature of
+# the rejected theme, so the theme cannot come back silently.
+gtk3_css_path = root / "airootfs/etc/skel/.config/gtk-3.0/gtk.css"
+assert gtk3_css_path.exists(), "The panel-shape gtk-3.0/gtk.css is missing from /etc/skel (the floating bar's rounded end corners)"
+gtk3_rules = re.sub(r"/\*.*?\*/", "", gtk3_css_path.read_text(encoding="utf-8"), flags=re.S)
+assert "border-radius: 14px" in gtk3_rules, "gtk-3.0/gtk.css must carry the panel border-radius: 14px (rounded end corners)"
+assert "background-color: #212121" in gtk3_rules, "gtk-3.0/gtk.css panel background must be the stock Materia panel gray #212121"
+_gtk3_selectors = [s.strip() for s in re.findall(r"([^{}]+)\{", gtk3_rules)]
+assert _gtk3_selectors == [".xfce4-panel"], f"gtk-3.0/gtk.css may contain ONLY the .xfce4-panel shape rule (got {_gtk3_selectors}) — the rejected black theme must not come back"
+for _banned in ("#000000", "window_bg_color", "@define-color", "rgba(", ":hover", "whisker", "menu", "button", "entry", "treeview", "label", "window"):
+    assert _banned not in gtk3_rules, f"gtk-3.0/gtk.css must not contain '{_banned}' — shape only, no theme rules (the rejected black theme must not come back)"
+assert "window_bg_color" not in gtk_css.read_text(encoding="utf-8"), "The rejected black-theme palette must not ship in the GTK4 accent file"
+docklike_rc = (root / "airootfs/etc/skel/.config/xfce4/panel/docklike-2.rc").read_text(encoding="utf-8")
+assert "inactiveColor=rgb(119,118,123)" in docklike_rc, "Docklike inactive indicator must be the stock v1 gray rgb(119,118,123)"
+assert "indicatorColor=rgb(37,136,255)" not in docklike_rc, "Docklike must not pin the rejected theme's blue indicator color"
 assert ".config/shelly" in pacstrap_script, "venom-pacstrap must seed .config/shelly into the target /etc/skel"
 assert ".config/shelly" in apply_desktop, "venom-apply-desktop must copy .config/shelly into the installed system"
 
@@ -636,6 +725,58 @@ assert "usr/share/icons/hicolor/256x256/apps/venom.png" in pacstrap_script, "ven
 assert "venom-icon.png" in build_script and "hicolor/256x256/apps/venom.png" in build_script, "build-iso.sh must generate the Venom icon from the branding PNG (no binary in the profile)"
 assert not (root / "airootfs/usr/share/icons/hicolor/256x256/apps/venom.png").exists(), "Venom icon must be generated at build time, not stored as a binary (the GitHub push cannot carry binaries)"
 
+# --- Whisker (Iniciar) button: round serpent-face logo (Carlos, Dec 8, 2026) ---
+# The menu button uses its own icon name "venom-menu" (the round
+# serpent-face logo, same art as the browser icon), generated by
+# build-iso.sh from the Calamares branding PNG exactly like the
+# "venom" icon above, and copied into the installed system by
+# venom-pacstrap. The rendered size comes from the panel icon-size
+# (see the panel-1 icon-size in xfce4-panel.xml), which is 22 — the
+# v1 value: the logo art is full-bleed (the disc fills the canvas, no
+# transparent margin), so it renders at the full 22px, unlike the old
+# "venom" icon whose glyph measured only ~16px inside its canvas. A
+# bigger button is NOT possible without enlarging every standalone
+# right-side plugin too: xfce4-panel's icon-size is per-panel only
+# (see the panel icon-size assertion below).
+assert 'name="button-icon" type="string" value="venom-menu"' in _panel_text, "Whisker button-icon must be the round serpent logo (venom-menu)"
+assert "usr/share/icons/hicolor/256x256/apps/venom-menu.png" in pacstrap_script, "venom-pacstrap must copy the Whisker menu icon into the installed system"
+assert "venom-menu.png" in build_script and "hicolor/256x256/apps/venom-menu.png" in build_script, "build-iso.sh must generate the Whisker menu icon from the branding PNG (no binary in the profile)"
+assert not (root / "airootfs/usr/share/icons/hicolor/256x256/apps/venom-menu.png").exists(), "Whisker menu icon must be generated at build time, not stored as a binary (the GitHub push cannot carry binaries)"
+assert (root / "calamares/branding/venom/venom-menu.png.b64").exists(), "Whisker menu logo transport (venom-menu.png.b64) is missing from the Calamares branding"
+
+# --- "Modo Noturno": Venom's own night light for XFCE (Carlos, Dec 7, 2026) ---
+# GNOME's night light is the gsd-color plugin driving the compositor's
+# gamma; XFCE has no such service, so the Venom tool applies the color
+# temperature through XRandR gamma (the Redshift technique). The GUI is
+# a GTK 4 window in the Venom look; the schedule is followed by the
+# --watch loop started from the session autostart entry (this profile
+# wires no systemd user units anywhere — system services only — so the
+# autostart pattern of venom-wallpaper is the house pattern).
+nightlight_app = root / "airootfs/usr/local/bin/venom-nightlight"
+assert nightlight_app.exists(), "Modo Noturno tool is missing"
+_nightlight_text = nightlight_app.read_text(encoding="utf-8")
+assert "Modo Noturno" in _nightlight_text, "Night light tool must be titled Modo Noturno"
+assert "kelvin_to_rgb" in _nightlight_text, "Night light tool must convert Kelvin to RGB gamma"
+assert "sun_times" in _nightlight_text, "Night light tool must compute sunrise/sunset offline (GNOME parity: sunset-to-sunrise schedule)"
+assert '"temperature": 4000' in _nightlight_text, "Night light default temperature must be 4000 K (GNOME's default)"
+assert "xrandr" in _nightlight_text, "Night light tool must apply gamma through xrandr"
+assert '"--apply" in argv' in _nightlight_text and '"--watch" in argv' in _nightlight_text, "Night light tool must support the --apply and --watch modes"
+assert "nightlight.conf" in _nightlight_text, "Night light tool must persist settings in ~/.config/venom/nightlight.conf"
+assert '["/usr/local/bin/venom-nightlight"]="0:0:755"' in profiledef_text, "profiledef must mark venom-nightlight executable"
+nightlight_launcher = root / "airootfs/usr/share/applications/venom-nightlight.desktop"
+assert nightlight_launcher.exists(), "Modo Noturno launcher is missing"
+_nightlight_launcher_text = nightlight_launcher.read_text(encoding="utf-8")
+assert "Name=Modo Noturno" in _nightlight_launcher_text, "Night light launcher must be named Modo Noturno"
+assert "Exec=/usr/local/bin/venom-nightlight" in _nightlight_launcher_text, "Night light launcher must run venom-nightlight"
+nightlight_autostart = root / "airootfs/etc/xdg/autostart/venom-nightlight-apply.desktop"
+assert nightlight_autostart.exists(), "Modo Noturno autostart entry is missing"
+_nightlight_autostart_text = nightlight_autostart.read_text(encoding="utf-8")
+assert "Exec=/usr/local/bin/venom-nightlight --watch" in _nightlight_autostart_text, "Night light autostart entry must run venom-nightlight --watch"
+assert "/usr/local/bin/venom-nightlight" in pacstrap_script, "venom-pacstrap must copy the Modo Noturno tool into the installed system"
+assert "usr/share/applications/venom-nightlight.desktop" in pacstrap_script, "venom-pacstrap must copy the Modo Noturno launcher into the installed system"
+assert "etc/xdg/autostart/venom-nightlight-apply.desktop" in pacstrap_script, "venom-pacstrap must copy the Modo Noturno autostart entry into the installed system"
+assert "xorg-xrandr" in packages, "Installed manifest must include xorg-xrandr (the Modo Noturno tool drives xrandr)"
+
 # --- Calamares installer: visible on the live desktop + its scripts executable ---
 # (Carlos, Dec 6, 2026: the installer must be seen and must install Venom.)
 # The live desktop shows an "Instalar o Venom OS" icon (skel/Desktop is
@@ -678,22 +819,72 @@ assert "$target_root/usr/share/applications/xfce4-about.desktop" in pacstrap_scr
 panel_path = root / "airootfs/etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml"
 assert panel_path.exists(), "Venom XFCE panel config is missing"
 panel = panel_path.read_text(encoding="utf-8")
-assert 'value="p=8' in panel, "Panel must be at the bottom (p=8)"
+assert 'value="p=10' in panel, "Panel must use the floating bottom position (p=10)"
 assert '<property name="size" type="uint" value="40"/>' in panel, "Panel must be 40px"
-assert '<property name="length" type="uint" value="100"/>' in panel, "Panel must be full width"
+# Floating bar (Carlos, Dec 8, 2026): length 97 leaves ~20px margins
+# per side so the bar's two END corners can be rounded by the
+# shape-only .xfce4-panel border-radius rule in skel gtk-3.0/gtk.css
+# (guarded above). The middle of the bar and every icon stay exactly
+# as v1 — only the end corners round.
+assert '<property name="length" type="uint" value="97"/>' in panel, "Panel must float at length 97 (rounded end corners)"
 for plugin in ("whiskermenu", "docklike", "separator", "notification-plugin", "systray", "pulseaudio", "power-manager-plugin", "clipman", "clock", "showdesktop"):
     assert f'value="{plugin}"' in panel, f"Panel is missing plugin {plugin}"
 # No separate launcher plugin (was plugin-3, the Settings gear): the gear
 # is a Docklike pinned icon (docklike-2.rc), so its window groups under it
 # instead of duplicating beside it (QEMU retest of build #119, Dec 6, 2026).
 assert 'value="launcher"' not in panel, "Panel must not use a separate launcher plugin (pinned apps live in Docklike)"
+# Two visible separator lines between the Whisker button and Docklike
+# (Carlos, Dec 8, 2026: "duas barrinhas" setting the menu apart from
+# the file manager). They are plugin-12 and plugin-13 — NEW ids, so no
+# existing plugin was renumbered (docklike stays plugin-2, its
+# docklike-2.rc depends on it). Separator style enum (xfce4-panel 4.20
+# separator plugin; order verified in the style list of the
+# separator-dialog.glade embedded in libseparator.so):
+# 0=Transparent, 1=Separator (drawn line), 2=Handle, 3=Dots.
+# expand=false keeps them thin. plugin-4 remains the transparent
+# expanding spacer (style 0) before the right-side plugins.
+import re as _re
+_ids = [int(v) for v in _re.findall(r'<property name="plugin-ids" type="array">(.*?)</property>', panel, _re.S)[0].replace('<value type="int" value="', ' ').replace('"/>', ' ').split()]
+assert _ids == [1, 12, 13, 2, 4, 5, 6, 7, 8, 9, 10, 11], f"Panel plugin order must be Whisker, the two separator lines, Docklike, spacer, then the right side (got {_ids})"
+for _sep in (12, 13):
+    _m = _re.search(rf'<property name="plugin-{_sep}" type="string" value="separator">\s*<property name="expand" type="bool" value="false"/>\s*<property name="style" type="uint" value="1"/>\s*</property>', panel)
+    assert _m, f"Panel plugin-{_sep} must be a thin visible separator line (separator, expand=false, style=1)"
+assert panel.count('value="separator"') == 3, "Panel must have exactly three separator plugins (the two visible lines plugin-12/13 + the transparent spacer plugin-4)"
+assert '<property name="plugin-4" type="string" value="separator">' in panel and '<property name="expand" type="bool" value="true"/>' in panel and '<property name="style" type="uint" value="0"/>' in panel, "plugin-4 must stay the transparent expanding spacer (separator, expand=true, style=0)"
 assert 'value="%R"' in panel, "Clock must use 24h format (%R)"
-# Uniform tray icons (Carlos, Dec 6, 2026): the bell, battery, volume,
-# clipman and tray items must ALL be the same size — SMALL and neat
-# (22px; 30px was tried live and Carlos rejected it as too giant/ugly).
-# The panel icon-size is 22 (not automatic ~24px) and the systray is 22 too.
-assert '<property name="icon-size" type="uint" value="22"/>' in panel, "Panel icon-size must be 22px so all tray icons are the same small size"
-assert '<property name="icon-size" type="int" value="22"/>' in panel, "Systray icons must be 22px (same small size as the other tray icons)"
+# Clock click opens the Venom calendar (Carlos, Dec 8, 2026: the stock
+# XFCE calendar popup is "muito feio"; the big Cinnamon-style Venom
+# calendar replaces it). Mechanism: the stock clock plugin's OWN
+# supported "command" property — verified in the configure dialog
+# embedded in libclock.so (xfce4-panel 4.20.8): "If set, this command
+# is run when the plugin is left-clicked, instead of displaying the
+# default calendar." The clock plugin, its %R format and its position
+# stay exactly as v1; only the click action changes. plugin-10 must
+# carry command=venom-calendario, and the app must exist in the profile.
+_m = _re.search(r'<property name="plugin-10" type="string" value="clock">(.*?)</property>', panel, _re.S)
+assert _m and '<property name="command" type="string" value="venom-calendario"/>' in _m.group(1), "Clock plugin-10 must run venom-calendario on left-click (its own supported 'command' property)"
+assert (root / "airootfs/usr/local/bin/venom-calendario").exists(), "venom-calendario must exist in the profile (the clock's click command)"
+# Panel icon-size 22 — the v1 (build #128) value (Carlos, Dec 6 +
+# Dec 8, 2026). xfce4-panel's icon-size is a PER-PANEL setting
+# (upstream design since 4.13.4); the standalone right-side plugins
+# (notification, pulseaudio, power-manager, clipman) have NO
+# per-plugin icon-size: all four size their button from
+# xfce_panel_plugin_get_icon_size() (verified in the plugin
+# binaries), and an "icon-size" property under /plugins/plugin-N in
+# xfconf is ignored by the panel (verified empirically in the chroot
+# bench, int and uint alike). At panel icon-size 35 the Whisker
+# round serpent logo renders ~35px, but ALL FOUR right-side plugins
+# render ~31-33px with it — Carlos rejected that bar (Dec 8, 2026).
+# At 22 the whole bar renders exactly as v1 and the logo renders at
+# 22px (full-bleed art). The systray keeps its OWN 22px (Dec 6,
+# 2026: tray items small and neat; 30px was tried live for them and
+# rejected as too giant/ugly). Exactly two "icon-size" properties
+# may exist in the panel config: panel-1's and the systray's — a
+# third one under a plugin would be dead config (the panel ignores
+# it), so forbid it here.
+assert '<property name="icon-size" type="uint" value="22"/>' in panel, "Panel icon-size must be 22px (v1 value; xfce4-panel icon-size is per-panel only — 35 also enlarges all right-side plugins, rejected by Carlos)"
+assert panel.count('name="icon-size"') == 2, "Panel config must carry exactly two icon-size properties (panel-1 + systray); per-plugin icon-size is ignored by xfce4-panel and must not be added as dead config"
+assert '<property name="icon-size" type="int" value="22"/>' in panel, "Systray icons must be 22px (small and neat, Carlos Dec 6, 2026)"
 assert '<property name="square-icons" type="bool" value="true"/>' in panel, "Systray icons must be square"
 assert '<property name="symbolic-icons" type="bool" value="true"/>' in panel, "Systray icons must be symbolic"
 # Battery tray look, copied from Big Linux Community (Dec 6, 2026):
