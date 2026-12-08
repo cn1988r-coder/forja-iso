@@ -259,6 +259,20 @@ else
   echo "Warning: live /etc/xdg/autostart/venom-nightlight-apply.desktop is missing; skipping" >&2
 fi
 
+# "Venom Calendário" (the big Cinnamon-style calendar): the panel
+# clock's own "command" property in the skel panel config runs
+# venom-calendario on left-click, and that config IS copied into the
+# installed system — so the tool itself must travel too, or clicking
+# the clock on the installed desktop does nothing (proven by the
+# build #147 QEMU install test). Same copy mechanism as the tools
+# above (live file into the target, warn-only if missing). The tool
+# has no launcher: the clock click is its only entry point.
+if [[ -f /usr/local/bin/venom-calendario ]]; then
+  install -D -m 0755 /usr/local/bin/venom-calendario "$target_root/usr/local/bin/venom-calendario"
+else
+  echo "Warning: live /usr/local/bin/venom-calendario is missing; skipping" >&2
+fi
+
 # Venom OS identity: the installed system must identify as Venom OS, not
 # Arch Linux (os-release comes from the Arch `filesystem` package).
 if [[ -x /usr/local/bin/venom-os-release ]]; then
