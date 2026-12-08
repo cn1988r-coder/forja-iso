@@ -24,7 +24,7 @@ it is identified, branded or credited in the system.
 - **XFCE only**: bottom panel (Whisker Menu + Docklike Taskbar),
   Materia-dark + Venom icons (blue tray icons) + Bibata-Modern-Classic, Noto Sans.
 - **Apps only**: Firefox, Shelly (as "Loja Venom"), Timeshift,
-  Ferdium. No LibreOffice, no Pamac, no Snap — Flatpak yes.
+  Venom Mensagens. No LibreOffice, no Pamac, no Snap — Flatpak yes.
 - **Installer installs Venom only**: Calamares runs
   `venom-pacstrap` (shellprocess@pacstrap) with the full Venom
   manifest; the locks in `venom-pacstrap` and `venom-apply-desktop`
@@ -43,10 +43,11 @@ Inside an Arch Linux system or container:
 
 ```sh
 bash scripts/check-calamares.sh   # static checks (needs python3-yaml)
-bash scripts/build-aur-packages.sh  # builds ferdium, papirus-folders,
+bash scripts/build-aur-packages.sh  # builds papirus-folders,
                                     # python-clickgen, bibata-cursor-theme,
                                     # calamares, shelly, grub-btrfs-git,
-                                    # ckbcomp into /repo
+                                    # ckbcomp into /repo and stages the
+                                    # venom-mensagens package there
 bash scripts/build-iso.sh           # assembles the profile and runs mkarchiso
 ```
 

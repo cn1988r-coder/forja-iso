@@ -1,6 +1,6 @@
 # Venom OS live ISO package list (complete: no base profile is copied
 # underneath, unlike the old Arch profile which started from archiso's
-# releng). AUR packages (ferdium, papirus-folders, bibata-cursor-theme,
+# releng). AUR packages (papirus-folders, bibata-cursor-theme,
 # calamares, shelly, grub-btrfs-git, ckbcomp) are NOT listed here:
 # scripts/build-iso.sh appends them from the locally built /repo.
 # The live system runs the LTS kernel only — the regular `linux`
@@ -136,7 +136,8 @@ xdg-user-dirs
 btop
 
 # Apps (the only desktop apps Venom ships: Firefox, Shelly, Timeshift,
-# Ferdium — Ferdium comes from the AUR append, not from here)
+# Venom Mensagens — Venom Mensagens comes from the build append, not
+# from here)
 firefox
 flatpak
 bluez
