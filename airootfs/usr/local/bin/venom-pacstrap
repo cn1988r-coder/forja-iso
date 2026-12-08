@@ -98,7 +98,7 @@ done
 # a generic icon or shows Shelly's entry. The snake JPEG fallback
 # (xfce-blue.jpg, decoded by customize_airootfs.sh) travels in the same
 # loop, so the installed desktop falls back to the Venom wallpaper too.
-for app_file in usr/share/applications/loja-venom.desktop usr/share/applications/sobre-venom.desktop usr/share/applications/com.shellyorg.shelly.desktop usr/share/icons/hicolor/256x256/apps/venom.png usr/share/backgrounds/venom/venom-wallpaper.png usr/share/backgrounds/xfce/xfce-blue.jpg usr/share/backgrounds/xfce/xfce-x.svg usr/share/backgrounds/xfce/xfce-teal.svg usr/share/xfce4/panel/plugins/clipman.desktop; do
+for app_file in usr/share/applications/loja-venom.desktop usr/share/applications/sobre-venom.desktop usr/share/applications/venom-nightlight.desktop usr/share/applications/com.shellyorg.shelly.desktop usr/share/icons/hicolor/256x256/apps/venom.png usr/share/icons/hicolor/256x256/apps/venom-menu.png usr/share/backgrounds/venom/venom-wallpaper.png usr/share/backgrounds/xfce/xfce-blue.jpg usr/share/backgrounds/xfce/xfce-x.svg usr/share/backgrounds/xfce/xfce-teal.svg usr/share/xfce4/panel/plugins/clipman.desktop; do
   if [[ -f "/$app_file" ]]; then
     install -D -m 0644 "/$app_file" "$target_root/$app_file"
   else
@@ -137,6 +137,25 @@ fi
 
 # Do not leave the live-ISO-only local AUR repository configured after install.
 install -D -m 0644 "$clean_pacman_conf" "$target_root/etc/pacman.conf"
+
+# Performance tuning (sysctl + I/O scheduler + journal caps + shutdown
+# timeout) must reach the installed system too, not just the live
+# session. The journald volatile-storage.conf is live-only by design
+# and is NOT copied.
+install -D -m 0644 /etc/sysctl.d/99-venom-tuning.conf "$target_root/etc/sysctl.d/99-venom-tuning.conf"
+install -D -m 0644 /etc/udev/rules.d/60-venom-ioscheduler.rules "$target_root/etc/udev/rules.d/60-venom-ioscheduler.rules"
+install -D -m 0644 /etc/systemd/journald.conf.d/99-venom-limits.conf "$target_root/etc/systemd/journald.conf.d/99-venom-limits.conf"
+install -D -m 0644 /etc/systemd/system.conf.d/10-venom-timeouts.conf "$target_root/etc/systemd/system.conf.d/10-venom-timeouts.conf"
+# Tumbler video-thumbnailer size cap (100 MiB), edited into the live
+# /etc/xdg/tumbler/tumbler.rc by customize_airootfs.sh: without it the
+# installed system decodes multi-GB videos for thumbnails and stalls
+# the weak CPU. Warn-only: a missing file just means stock tumbler
+# behavior, nothing breaks.
+if [[ -f /etc/xdg/tumbler/tumbler.rc ]]; then
+  install -D -m 0644 /etc/xdg/tumbler/tumbler.rc "$target_root/etc/xdg/tumbler/tumbler.rc"
+else
+  echo "Warning: live /etc/xdg/tumbler/tumbler.rc is missing; skipping" >&2
+fi
 
 install -d "$target_root/etc/default"
 cat > "$target_root/etc/default/grub" <<'GRUB_EOF'
@@ -188,6 +207,23 @@ if [[ -f /etc/xdg/autostart/venom-wallpaper.desktop ]]; then
   install -D -m 0644 /etc/xdg/autostart/venom-wallpaper.desktop "$target_root/etc/xdg/autostart/venom-wallpaper.desktop"
 else
   echo "Warning: live /etc/xdg/autostart/venom-wallpaper.desktop is missing; skipping" >&2
+fi
+
+# "Modo Noturno" (luz noturna): the tool itself plus its session
+# autostart entry, so the installed system applies the saved schedule
+# at every login and follows it without a daemon. Same copy mechanism
+# as the wallpaper hook above (live files into the target, warn-only
+# if missing); its launcher travels in the applications loop above.
+# The tool drives xrandr, so xorg-xrandr is in the installed manifest.
+if [[ -f /usr/local/bin/venom-nightlight ]]; then
+  install -D -m 0755 /usr/local/bin/venom-nightlight "$target_root/usr/local/bin/venom-nightlight"
+else
+  echo "Warning: live /usr/local/bin/venom-nightlight is missing; skipping" >&2
+fi
+if [[ -f /etc/xdg/autostart/venom-nightlight-apply.desktop ]]; then
+  install -D -m 0644 /etc/xdg/autostart/venom-nightlight-apply.desktop "$target_root/etc/xdg/autostart/venom-nightlight-apply.desktop"
+else
+  echo "Warning: live /etc/xdg/autostart/venom-nightlight-apply.desktop is missing; skipping" >&2
 fi
 
 # Venom OS identity: the installed system must identify as Venom OS, not
