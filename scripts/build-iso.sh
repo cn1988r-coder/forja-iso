@@ -31,55 +31,49 @@ mkdir -p "$OUT_DIR" "$BUILD_DIR" "$PROFILE"
 # dos logos; os PNGs reais vao junto). A saida de builds anteriores ja foi
 # limpa no passo 1, para nao copiar uma ISO velha para dentro do perfil.
 tar --exclude='./.git' --exclude='./.github' --exclude='./scripts' \
-  --exclude='./calamares/branding/venom/*.b64' \
+  --exclude='./branding/venom/*.b64' \
   -cf - -C "$ROOT_DIR" . | tar -xf - -C "$PROFILE"
 rm -rf "$PROFILE/.git" "$PROFILE/.github" "$PROFILE/scripts"
-rm -f "$PROFILE/calamares/branding/venom/"*.b64
+rm -f "$PROFILE/branding/venom/"*.b64
 
 # 3. Garante diretorios base no airootfs
 mkdir -p \
   "$PROFILE/airootfs/usr/share/venom/repo" \
-  "$PROFILE/airootfs/etc/calamares/modules" \
-  "$PROFILE/airootfs/etc/calamares/branding" \
+  "$PROFILE/airootfs/usr/share/venom-installer" \
   "$PROFILE/airootfs/etc/xdg/autostart" \
   "$PROFILE/airootfs/root"
 
-# 4. Configuracao do Calamares (upstream, config propria do Venom)
-if [[ -f "${ROOT_DIR}/calamares/settings.conf" ]]; then
-  install -D -m 0644 "${ROOT_DIR}/calamares/settings.conf" "$PROFILE/airootfs/etc/calamares/settings.conf"
-fi
-if [[ -d "${ROOT_DIR}/calamares/modules" ]]; then
-  cp -a "${ROOT_DIR}/calamares/modules/." "$PROFILE/airootfs/etc/calamares/modules/"
-fi
-if [[ -d "${ROOT_DIR}/calamares/branding" ]]; then
-  cp -a "${ROOT_DIR}/calamares/branding/." "$PROFILE/airootfs/etc/calamares/branding/"
-  # The .b64 files are only the transport for the logos in the repo; the ISO
-  # carries the decoded PNGs, never the encoded copies.
-  rm -f "$PROFILE/airootfs/etc/calamares/branding/venom/"*.b64
+# 4. Ícone da barra lateral do instalador Venom (venom-installer lê
+# /usr/share/venom-installer/venom-icon.png; o venom-nightlight usa o
+# mesmo caminho). A arte é a mesma dos ícones derivados nos passos 5/5b.
+if [[ -f "${ROOT_DIR}/branding/venom/venom-icon.png" ]]; then
+  install -D -m 0644 "${ROOT_DIR}/branding/venom/venom-icon.png" "$PROFILE/airootfs/usr/share/venom-installer/venom-icon.png"
+else
+  echo "Warning: branding/venom/venom-icon.png not found; the installer sidebar will use a fallback icon" >&2
 fi
 
 # 5. Venom snake icon for the Loja Venom launcher. Derived from the
-# Calamares branding icon: the workflows decode venom-icon.png.b64 into
-# calamares/branding/venom/venom-icon.png before the build, so no new
+# Venom branding icon: the workflows decode venom-icon.png.b64 into
+# branding/venom/venom-icon.png before the build, so no new
 # binary is stored in the profile — the text-only GitHub push still
 # carries the icon.
-if [[ -f "${ROOT_DIR}/calamares/branding/venom/venom-icon.png" ]]; then
-  install -D -m 0644 "${ROOT_DIR}/calamares/branding/venom/venom-icon.png" "$PROFILE/airootfs/usr/share/icons/hicolor/256x256/apps/venom.png"
+if [[ -f "${ROOT_DIR}/branding/venom/venom-icon.png" ]]; then
+  install -D -m 0644 "${ROOT_DIR}/branding/venom/venom-icon.png" "$PROFILE/airootfs/usr/share/icons/hicolor/256x256/apps/venom.png"
 else
-  echo "Warning: calamares/branding/venom/venom-icon.png not found; Loja Venom will use a fallback icon" >&2
+  echo "Warning: branding/venom/venom-icon.png not found; Loja Venom will use a fallback icon" >&2
 fi
 
 # 5b. Whisker menu (Iniciar) button icon: the round serpent-face logo
 # Carlos picked (Dec 8, 2026) — the same art as the browser icon,
 # shipped as its own icon name "venom-menu" so the Loja "venom" icon
 # is untouched. Same transport as the snake icon: the workflows decode
-# venom-menu.png.b64 into calamares/branding/venom/venom-menu.png
+# venom-menu.png.b64 into branding/venom/venom-menu.png
 # before the build; xfce4-panel.xml points the whiskermenu
 # button-icon at "venom-menu".
-if [[ -f "${ROOT_DIR}/calamares/branding/venom/venom-menu.png" ]]; then
-  install -D -m 0644 "${ROOT_DIR}/calamares/branding/venom/venom-menu.png" "$PROFILE/airootfs/usr/share/icons/hicolor/256x256/apps/venom-menu.png"
+if [[ -f "${ROOT_DIR}/branding/venom/venom-menu.png" ]]; then
+  install -D -m 0644 "${ROOT_DIR}/branding/venom/venom-menu.png" "$PROFILE/airootfs/usr/share/icons/hicolor/256x256/apps/venom-menu.png"
 else
-  echo "Warning: calamares/branding/venom/venom-menu.png not found; the Whisker button will use a fallback icon" >&2
+  echo "Warning: branding/venom/venom-menu.png not found; the Whisker button will use a fallback icon" >&2
 fi
 
 # 6. Valida pacotes AUR compilados em /repo
@@ -101,10 +95,8 @@ done
 required_packages=(
   papirus-folders
   bibata-cursor-theme
-  calamares
   shelly
   grub-btrfs-git
-  ckbcomp
   bigicons-papient
   venom-mensagens
 )
@@ -147,24 +139,19 @@ fi
 # packages are appended here, from the locally built /repo.
 cat >> "$PROFILE/packages.x86_64" <<'EOF'
 
-# Pacotes AUR e instalador
+# Pacotes AUR
 papirus-folders
 bibata-cursor-theme
 bigicons-papient
-calamares
 shelly
 grub-btrfs-git
-# Live-only: ckbcomp draws the keyboard preview on the Calamares keyboard
-# page. It is NOT in the installed manifest — the installed system does
-# not need it.
-ckbcomp
 EOF
 
 # Remove linhas duplicadas preservando a ordem em packages.x86_64
 awk '!seen[$0]++ || $0 ~ /^[[:space:]]*(#|$)/' "$PROFILE/packages.x86_64" > "${PROFILE}/packages.x86_64.tmp"
 mv "${PROFILE}/packages.x86_64.tmp" "$PROFILE/packages.x86_64"
 
-# 10. Lista de pacotes para o sistema instalado pelo Calamares/pos-instalacao
+# 10. Lista de pacotes para o sistema instalado (instalador Venom/pós-instalação)
 # Shelly and Firefox are already in the source installed-packages manifest;
 # only grub-btrfs-git and venom-mensagens are appended here.
 # venom-mensagens is Venom's own package, staged into /repo by
