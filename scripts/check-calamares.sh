@@ -272,6 +272,15 @@ assert "central-arch" not in pacstrap_script, "Stale Central Arch name remains i
 # ordered the stock XFCE system monitor removed — only Venom's own panel stays.
 assert 'GRUB_DISTRIBUTOR="Venom OS"' in pacstrap_script, "Installed GRUB must be branded Venom OS"
 assert "GRUB_BACKGROUND" not in pacstrap_script, "Installed GRUB must not reference a background image (no branded boot image yet)"
+# Boot menu shows Venom OS only (Carlos, Dec 8, 2026: a fresh install's
+# GRUB menu listed Manjaro and other Arch-based systems he does not
+# have). os-prober must be disabled in the grub defaults the installer
+# writes, and pacstrap must strip foreign vendor bootloaders from a
+# reused target ESP (keeping EFI/BOOT and Venom's own entry — the
+# removal list below is exact, so neither can ever match it).
+assert "GRUB_DISABLE_OS_PROBER=true" in pacstrap_script, "Installed GRUB must disable os-prober so the boot menu lists Venom OS only"
+assert 'esp_efi_dir="$target_root/boot/efi/EFI"' in pacstrap_script, "pacstrap must clean foreign EFI bootloaders from the target ESP during install"
+assert "manjaro|ubuntu|debian|fedora|opensuse|endeavou?os|garuda|arch" in pacstrap_script, "ESP cleanup must remove only the known foreign vendor dirs (never EFI/BOOT or Venom OS)"
 assert 'packages_file="/usr/share/venom/installed-packages.x86_64"' in pacstrap_script, "pacstrap must install from the Venom OS manifest, not just base"
 assert len(packages) == 83, "Installed-packages manifest must contain the full 83-package distro set (82 + bigicons-papient for the BigCommunity icon theme)"
 assert "xfce4-taskmanager" not in packages, "xfce4-taskmanager must stay out (Carlos: only the Venom system panel, no stock XFCE monitor)"
