@@ -17,6 +17,7 @@ jobs:
         run: |
           base64 -d calamares/branding/venom/venom-logo.png.b64 > calamares/branding/venom/venom-logo.png
           base64 -d calamares/branding/venom/venom-icon.png.b64 > calamares/branding/venom/venom-icon.png
+          base64 -d calamares/branding/venom/venom-menu.png.b64 > calamares/branding/venom/venom-menu.png
           base64 -d airootfs/usr/share/backgrounds/venom/venom-wallpaper.png.b64 > airootfs/usr/share/backgrounds/venom/venom-wallpaper.png
       - name: Install YAML validator
         run: sudo apt-get update && sudo apt-get install -y python3-yaml
