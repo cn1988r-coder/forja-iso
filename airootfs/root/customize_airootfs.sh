@@ -289,6 +289,45 @@ Type=Fixed
 VENOM_THEME
 unset _venom_status_src _venom_apps_src _venom_devices_src _venom_devsym_src _venom_dir _venom_src _venom_copied
 
+# Icon caches for the themes this script modifies AFTER pacstrap: the
+# pacman hook generates icon-theme.cache during pacstrap, but the venom
+# overlay is created above (no cache at all without this) and
+# papirus-folders recolors Papirus-Dark earlier in this script (which
+# makes its pacstrap-time cache stale). Without a valid cache, GTK
+# re-scans the theme directories on icon lookups — the tray/menu icons
+# at every login. Regenerate both caches, plus hicolor's (build-iso.sh
+# writes the venom.png / venom-menu.png app icons into it before
+# mkarchiso, also after any hook ran). Warn-only: a missing cache is a
+# slowdown, never a failure — GTK falls back to scanning.
+# Verified in the Arch bench (Dec 8, 2026): a replica of the overlay
+# (287 SVGs, same index.theme) gets a valid cache and Gtk resolves the
+# tray icon names from it; on Papirus-Dark, 100 cold lookups took
+# 338 ms with the cache vs 393 ms without (warm page cache — the gap
+# is larger on a cold boot).
+if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+  for _venom_theme in venom Papirus-Dark hicolor; do
+    gtk-update-icon-cache -f "/usr/share/icons/$_venom_theme" >/dev/null 2>&1 \
+      || echo "Warning: could not refresh icon cache for $_venom_theme" >&2
+  done
+  unset _venom_theme
+fi
+
+# Tumbler (Thunar thumbnails): cap the two VIDEO thumbnailers at
+# 100 MiB. Stock MaxFileSize=0 means "no limit": opening a folder with
+# a multi-GB video makes tumbler decode it to find a frame, which can
+# stall a weak dual-core for seconds (the classic "folder froze"
+# complaint). Files above the cap simply show the generic video icon;
+# image/document thumbnailers are untouched. Edit the package file in
+# place (same post-pacstrap pattern as the NoDisplay edits below — a
+# static copy in airootfs would collide with the tumbler package).
+# venom-pacstrap copies the edited file into the installed system.
+# Verified against tumbler 4.20.2's stock tumbler.rc (Dec 8, 2026):
+# the two seds change exactly the Ffmpeg/Gst MaxFileSize lines.
+if [[ -f /etc/xdg/tumbler/tumbler.rc ]]; then
+  sed -i '/^\[FfmpegThumbnailer\]/,/^\[/ s/^MaxFileSize=.*/MaxFileSize=104857600/' /etc/xdg/tumbler/tumbler.rc
+  sed -i '/^\[GstThumbnailer\]/,/^\[/ s/^MaxFileSize=.*/MaxFileSize=104857600/' /etc/xdg/tumbler/tumbler.rc
+fi
+
 # Venom wallpaper fallbacks: when a monitor has no backdrop configured,
 # xfdesktop 4.20.2 renders /usr/share/backgrounds/xfce/xfce-x.svg — NOT
 # xfce-blue.jpg as assumed when build #120 shipped (proven in the #120
@@ -338,8 +377,18 @@ gtk-cursor-theme-name=Bibata-Modern-Classic
 gtk-cursor-theme-size=24
 gtk-font-name=Noto Sans 10
 gtk-application-prefer-dark-theme=1
+gtk-enable-animations=false
 GTKINI
 cp /etc/skel/.config/gtk-3.0/settings.ini /home/liveuser/.config/gtk-3.0/settings.ini
+# GTK3 user CSS: SHAPE ONLY. One rule rounds the END corners of the
+# floating bottom panel (length 97 in xfce4-panel.xml; Carlos,
+# Dec 8, 2026) — it paints no window, menu or widget, and the
+# background it names is the stock Materia-dark panel gray
+# (#212121). The CSS-override black theme ("barra pretona" /
+# venom-tema) stays rejected and removed; the file ships as a static
+# file under /etc/skel/.config in the profile, and the check script
+# locks it to the single panel-shape rule. Copy it to the live user.
+cp /etc/skel/.config/gtk-3.0/gtk.css /home/liveuser/.config/gtk-3.0/gtk.css
 
 # Same dark theme for modern GTK4 apps (e.g. Shelly, the Venom store), so
 # they do not fall back to the stock light GTK4 look.
@@ -351,13 +400,16 @@ gtk-cursor-theme-name=Bibata-Modern-Classic
 gtk-cursor-theme-size=24
 gtk-font-name=Noto Sans 10
 gtk-application-prefer-dark-theme=1
+gtk-enable-animations=false
 GTKINI
 cp /etc/skel/.config/gtk-4.0/settings.ini /home/liveuser/.config/gtk-4.0/settings.ini
-# Venom blue accent for GTK4 apps (Shelly in "system" theme mode reads
-# accent_bg_color from here) and the Shelly settings that select that
-# mode. Both files ship as static files under /etc/skel/.config in the
-# profile, so they are already in the live /etc/skel; copy them to the
-# live user too.
+# Venom blue accent for GTK4 apps (Shelly in "system" theme mode
+# reads accent_bg_color from here), and the Shelly settings that
+# select that mode. This is the exact v1 accent file — accent only,
+# no surface palette (the venom-tema black palette was rejected and
+# removed, Dec 8, 2026). Both files ship as static files under
+# /etc/skel/.config in the profile, so they are already in the live
+# /etc/skel; copy them to the live user too.
 cp /etc/skel/.config/gtk-4.0/gtk.css /home/liveuser/.config/gtk-4.0/gtk.css
 cp -a /etc/skel/.config/shelly /home/liveuser/.config/shelly
 
@@ -398,6 +450,13 @@ cat > /etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xfwm4.xml <<'XFWM4'
     <!-- Modern look: compositing on, with shadows and smooth window handling,
          instead of the flat, uncomposited stock XFCE look. -->
     <property name="use_compositing" type="bool" value="true"/>
+    <!-- Performance (Carlos: XFCE super fast, max optimization, Dec 7 2026):
+         the compositor does not wait for vsync (less CPU wakeups and input
+         lag on weak hardware), and window move/resize draws only the frame
+         outline instead of redrawing the whole window content live. -->
+    <property name="vblank_mode" type="string" value="off"/>
+    <property name="box_move" type="bool" value="true"/>
+    <property name="box_resize" type="bool" value="true"/>
     <property name="compositing_opacity" type="int" value="100"/>
     <property name="show_dock_shadow" type="bool" value="true"/>
     <property name="show_frame_shadow" type="bool" value="true"/>
