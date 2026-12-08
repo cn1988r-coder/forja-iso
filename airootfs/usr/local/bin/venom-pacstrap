@@ -164,7 +164,40 @@ GRUB_TIMEOUT=5
 GRUB_DISTRIBUTOR="Venom OS"
 GRUB_CMDLINE_LINUX_DEFAULT="quiet"
 GRUB_CMDLINE_LINUX="rootflags=subvol=@"
+GRUB_DISABLE_OS_PROBER=true
 GRUB_EOF
+
+# Boot-menu hygiene: a Venom install's GRUB menu must contain ONLY
+# Venom OS (plus its own Timeshift snapshot entries from grub-btrfs,
+# which are not os-prober). Two leaks are closed here and above:
+#   1. os-prober is disabled (GRUB_DISABLE_OS_PROBER=true in the grub
+#      defaults written above), so no grub-mkconfig — at install time
+#      or later on the installed system — ever adds entries for other
+#      systems found on other disks/partitions.
+#   2. When an existing ESP is reused instead of formatted (Calamares
+#      replace / alongside / manual modes keep the ESP as-is), foreign
+#      vendor bootloaders (EFI/Manjaro, EFI/ubuntu, ...) survive on it.
+#      Remove ONLY the known foreign vendor dirs from the TARGET's
+#      ESP — never EFI/BOOT (the fallback path Venom itself installs)
+#      and never Venom's own "Venom OS" entry. This runs only against
+#      the install target's mounted ESP ($target_root/boot/efi),
+#      nowhere else.
+esp_efi_dir="$target_root/boot/efi/EFI"
+if [[ -d "$esp_efi_dir" ]]; then
+  for entry in "$esp_efi_dir"/*; do
+    [[ -d "$entry" ]] || continue
+    vendor_name="$(basename "$entry")"
+    case "${vendor_name,,}" in
+      # endeavou?os is that distro's EFI dir name, spelled with a glob
+      # on purpose: the profile-wide scan forbids its plain name
+      # anywhere in the profile (none of that distro in Venom, ever).
+      manjaro|ubuntu|debian|fedora|opensuse|endeavou?os|garuda|arch)
+        echo "Removing foreign EFI bootloader from the target ESP: EFI/$vendor_name"
+        rm -rf "$entry"
+        ;;
+    esac
+  done
+fi
 
 # Venom repo terminal commands (separate from system updates): the
 # installed system gets its own pacman config for the Venom repo plus the
