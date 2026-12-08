@@ -548,7 +548,7 @@ assert "KEYMAP=br-abnt2" in customize_text, "Live console keymap br-abnt2 is mis
 assert "s/^[^#].*UTF-8/#&/" in customize_text, "Live ISO must disable all non-Brazilian locales in customize_airootfs.sh"
 assert "en_US" not in customize_text, "No other locale (en_US) may be enabled in customize_airootfs.sh"
 assert "gtk-4.0/gtk.css" in customize_text, "customize_airootfs.sh must copy the Venom GTK4 accent to the live user"
-assert "cp /etc/skel/.config/gtk-3.0/gtk.css /home/liveuser/.config/gtk-3.0/gtk.css" in customize_text, "customize_airootfs.sh must copy the shape-only panel gtk-3.0/gtk.css to the live user"
+assert "cp /etc/skel/.config/gtk-3.0/gtk.css" not in customize_text, "customize_airootfs.sh must NOT copy any gtk-3.0/gtk.css to the live user (no GTK3 user CSS ships — see the guard below)"
 assert ".config/shelly" in customize_text, "customize_airootfs.sh must copy the Shelly settings to the live user"
 assert "xfce4-panel.xml" in customize_text and "docklike-2.rc" in customize_text and "xfce4-desktop.xml" in customize_text and "uca.xml" in customize_text and "xfwm4.xml" in customize_text, "customize_airootfs.sh must copy the skel panel/desktop/Thunar/xfwm4 config to the live user"
 assert "xfce4" in customize_text and "Thunar" in customize_text, "customize_airootfs.sh must copy the skel XFCE/Thunar config to an existing live user"
@@ -641,8 +641,8 @@ gtk_css = root / "airootfs/etc/skel/.config/gtk-4.0/gtk.css"
 assert gtk_css.exists(), "Venom GTK4 accent override is missing from /etc/skel"
 assert "accent_bg_color #2588ff" in gtk_css.read_text(encoding="utf-8"), "GTK4 accent must be Venom blue #2588ff"
 
-# --- Rejected black theme REMOVED (Carlos, Dec 8, 2026) + the ONE
-# allowed gtk.css exception: panel SHAPE only ---
+# --- Rejected black theme REMOVED (Carlos, Dec 8, 2026) + NO GTK3
+# user CSS at all (panel-rounding exception TRIED and REMOVED) ---
 # The CSS-override theme ("barra pretona" / venom-tema 1.0-1.1) was
 # rejected by Carlos on his installed v1 and ordered removed, back to
 # the stock v1 look: no user gtk.css paints the windows or menus, the
@@ -651,25 +651,21 @@ assert "accent_bg_color #2588ff" in gtk_css.read_text(encoding="utf-8"), "GTK4 a
 # the stock v1 values — the v1 docklike-2.rc carries no
 # indicatorColor keys at all (the active indicator takes the theme
 # color by default) and the stock gray inactiveColor.
-# The single exception Carlos approved afterwards (Dec 8, 2026):
-# skel .config/gtk-3.0/gtk.css MAY exist, but ONLY as the panel-shape
-# file that rounds the floating bar's END corners — one rule, the
-# .xfce4-panel selector, border-radius 14px, and the stock Materia
-# panel gray #212121 as its background (the color the theme itself
-# paints the panel; it is named only so the radius has a surface to
-# cut). The guard below analyzes the file's RULES (comments stripped:
-# prose may name the rejected theme, rules may not revive it) and
-# fails on any other selector, any other color, or any signature of
-# the rejected theme, so the theme cannot come back silently.
+# A later exception — a shape-only gtk-3.0/gtk.css carrying one
+# .xfce4-panel border-radius rule to round the floating bar's END
+# corners — was tried, bench-proven for the corners, and then REMOVED
+# the same day: the bench A/B showed the radius ALSO wraps every
+# external-plugin icon (Whisker, Docklike, notification, pulseaudio,
+# power, clipman) in a dark disk that does not exist in v1's bar.
+# The disks are painted by the panel/plug rendering path once the
+# toplevel carries a border-radius (flattening every descendant via
+# CSS did not remove them), so rounded corners and v1-straight icons
+# cannot coexist in this GTK3/XFCE stack. Carlos's standing rule is
+# icons perfectly straight, exactly as v1 — so NO gtk-3.0/gtk.css
+# may exist in skel at all. The blanket ban below locks both the
+# rejected theme AND the rounding rule out.
 gtk3_css_path = root / "airootfs/etc/skel/.config/gtk-3.0/gtk.css"
-assert gtk3_css_path.exists(), "The panel-shape gtk-3.0/gtk.css is missing from /etc/skel (the floating bar's rounded end corners)"
-gtk3_rules = re.sub(r"/\*.*?\*/", "", gtk3_css_path.read_text(encoding="utf-8"), flags=re.S)
-assert "border-radius: 14px" in gtk3_rules, "gtk-3.0/gtk.css must carry the panel border-radius: 14px (rounded end corners)"
-assert "background-color: #212121" in gtk3_rules, "gtk-3.0/gtk.css panel background must be the stock Materia panel gray #212121"
-_gtk3_selectors = [s.strip() for s in re.findall(r"([^{}]+)\{", gtk3_rules)]
-assert _gtk3_selectors == [".xfce4-panel"], f"gtk-3.0/gtk.css may contain ONLY the .xfce4-panel shape rule (got {_gtk3_selectors}) — the rejected black theme must not come back"
-for _banned in ("#000000", "window_bg_color", "@define-color", "rgba(", ":hover", "whisker", "menu", "button", "entry", "treeview", "label", "window"):
-    assert _banned not in gtk3_rules, f"gtk-3.0/gtk.css must not contain '{_banned}' — shape only, no theme rules (the rejected black theme must not come back)"
+assert not gtk3_css_path.exists(), "No gtk-3.0/gtk.css may ship in /etc/skel — no user GTK3 CSS at all (the rejected black theme AND the icon-wrapping panel border-radius both stay out; icons render exactly as v1)"
 assert "window_bg_color" not in gtk_css.read_text(encoding="utf-8"), "The rejected black-theme palette must not ship in the GTK4 accent file"
 docklike_rc = (root / "airootfs/etc/skel/.config/xfce4/panel/docklike-2.rc").read_text(encoding="utf-8")
 assert "inactiveColor=rgb(119,118,123)" in docklike_rc, "Docklike inactive indicator must be the stock v1 gray rgb(119,118,123)"
@@ -822,11 +818,12 @@ panel = panel_path.read_text(encoding="utf-8")
 assert 'value="p=10' in panel, "Panel must use the floating bottom position (p=10)"
 assert '<property name="size" type="uint" value="40"/>' in panel, "Panel must be 40px"
 # Floating bar (Carlos, Dec 8, 2026): length 97 leaves ~20px margins
-# per side so the bar's two END corners can be rounded by the
-# shape-only .xfce4-panel border-radius rule in skel gtk-3.0/gtk.css
-# (guarded above). The middle of the bar and every icon stay exactly
-# as v1 — only the end corners round.
-assert '<property name="length" type="uint" value="97"/>' in panel, "Panel must float at length 97 (rounded end corners)"
+# per side. The bar's end corners stay SQUARE: the CSS border-radius
+# that rounded them also wrapped every external-plugin icon in a
+# dark disk (bench A/B, Dec 8, 2026) and was removed — see the gtk.css
+# guard above. The middle of the bar and every icon render exactly
+# as v1.
+assert '<property name="length" type="uint" value="97"/>' in panel, "Panel must float at length 97"
 for plugin in ("whiskermenu", "docklike", "separator", "notification-plugin", "systray", "pulseaudio", "power-manager-plugin", "clipman", "clock", "showdesktop"):
     assert f'value="{plugin}"' in panel, f"Panel is missing plugin {plugin}"
 # No separate launcher plugin (was plugin-3, the Settings gear): the gear
