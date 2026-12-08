@@ -380,15 +380,17 @@ gtk-application-prefer-dark-theme=1
 gtk-enable-animations=false
 GTKINI
 cp /etc/skel/.config/gtk-3.0/settings.ini /home/liveuser/.config/gtk-3.0/settings.ini
-# GTK3 user CSS: SHAPE ONLY. One rule rounds the END corners of the
-# floating bottom panel (length 97 in xfce4-panel.xml; Carlos,
-# Dec 8, 2026) — it paints no window, menu or widget, and the
-# background it names is the stock Materia-dark panel gray
-# (#212121). The CSS-override black theme ("barra pretona" /
-# venom-tema) stays rejected and removed; the file ships as a static
-# file under /etc/skel/.config in the profile, and the check script
-# locks it to the single panel-shape rule. Copy it to the live user.
-cp /etc/skel/.config/gtk-3.0/gtk.css /home/liveuser/.config/gtk-3.0/gtk.css
+# NO GTK3 user CSS ships in Venom (Carlos, Dec 8, 2026). A
+# .xfce4-panel border-radius rule here DID round the floating bar's
+# end corners, but the bench proved it also wraps every
+# external-plugin icon (Whisker, Docklike, notification, pulseaudio,
+# power, clipman) in a dark disk that is NOT in v1 — the radius is
+# painted by the panel/plug rendering path, not by CSS, so no
+# counter-rule removes it. Carlos's rule is icons perfectly
+# straight, exactly as v1; the rounding was removed and the corners
+# stay square. The CSS-override black theme ("barra pretona" /
+# venom-tema) likewise stays rejected and removed. The check script
+# asserts no gtk-3.0/gtk.css exists in skel.
 
 # Same dark theme for modern GTK4 apps (e.g. Shelly, the Venom store), so
 # they do not fall back to the stock light GTK4 look.
