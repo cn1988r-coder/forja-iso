@@ -5,15 +5,25 @@
      settings, terminal and Firefox, systray and clock right.
      Docklike Taskbar (xfce4-docklike-plugin) is the icon-only taskbar: pinned
      apps act as launchers and running windows are grouped under their icon.
-     The whisker button icon "venom" still needs a Venom menu icon file;
-     until then WhiskerMenu falls back to its default icon. -->
+     The whisker button icon is "venom-menu": the round serpent-face logo
+     (build-iso.sh generates usr/share/icons/hicolor/256x256/apps/
+     venom-menu.png from the Calamares branding art; venom-pacstrap
+     copies it into the installed system).
+     The bar FLOATS (length 97, position p=10) so its two END corners
+     can be rounded — Carlos, Dec 8, 2026: only the end corners round,
+     "no meio entre os ícones não" (the middle of the bar and every
+     icon stay straight, exactly as in v1). The rounding itself is
+     drawn by the single shape-only rule in skel .config/gtk-3.0/
+     gtk.css (.xfce4-panel border-radius); proven in the bench
+     (margins ~20px per side, corner arcs measured, wallpaper showing
+     through the corner cutouts). -->
 <channel name="xfce4-panel" version="1.0">
   <property name="configver" type="int" value="2"/>
   <property name="panels" type="array">
     <value type="int" value="1"/>
     <property name="panel-1" type="empty">
-      <property name="position" type="string" value="p=8;x=0;y=0"/>
-      <property name="length" type="uint" value="100"/>
+      <property name="position" type="string" value="p=10;x=0;y=0"/>
+      <property name="length" type="uint" value="97"/>
       <property name="position-locked" type="bool" value="true"/>
       <property name="icon-size" type="uint" value="22"/>
       <property name="size" type="uint" value="40"/>
@@ -21,6 +31,8 @@
       <property name="nrows" type="uint" value="1"/>
       <property name="plugin-ids" type="array">
         <value type="int" value="1"/>
+        <value type="int" value="12"/>
+        <value type="int" value="13"/>
         <value type="int" value="2"/>
         <value type="int" value="4"/>
         <value type="int" value="5"/>
@@ -40,7 +52,7 @@
          "(null)" plugin error at first boot (proven in the QEMU test of
          build #117, Dec 6, 2026). -->
     <property name="plugin-1" type="string" value="whiskermenu">
-      <property name="button-icon" type="string" value="venom"/>
+      <property name="button-icon" type="string" value="venom-menu"/>
       <property name="button-title" type="string" value="Venom"/>
       <property name="show-button-title" type="bool" value="false"/>
       <property name="show-button-icon" type="bool" value="true"/>
@@ -105,6 +117,23 @@
         <value type="string" value="xfce-settings-manager.desktop"/>
       </property>
     </property>
+    <!-- Two visible separator lines right after the menu button, before
+         the Docklike icons (Carlos, Dec 8, 2026): they set the Iniciar
+         button apart from the file manager with a little breathing
+         room. Separator style enum (xfce4-panel 4.20 separator plugin,
+         order verified in the style list of the separator-dialog.glade
+         embedded in libseparator.so): 0=Transparent, 1=Separator (the
+         drawn line), 2=Handle, 3=Dots. expand=false keeps them thin.
+         plugin-4 below stays the invisible expanding spacer (style 0)
+         that pushes the tray/clock side to the right edge. -->
+    <property name="plugin-12" type="string" value="separator">
+      <property name="expand" type="bool" value="false"/>
+      <property name="style" type="uint" value="1"/>
+    </property>
+    <property name="plugin-13" type="string" value="separator">
+      <property name="expand" type="bool" value="false"/>
+      <property name="style" type="uint" value="1"/>
+    </property>
     <property name="plugin-2" type="string" value="docklike"/>
     <!-- No separate launcher plugin for the Settings gear (was plugin-3):
          the gear is a Docklike pinned icon (docklike-2.rc). A launcher
@@ -124,7 +153,20 @@
            render at 22px instead of the automatic ~24px. The pinned
            dock icons stay ~30px (40px panel height, forceIconSize=false)
            — Carlos approved that size for the pinned apps; the tray is
-           meant to be smaller. Square + symbolic, like Big Linux. -->
+           meant to be smaller. Square + symbolic, like Big Linux.
+           Dec 8, 2026 note: the panel icon-size was briefly 35 so the
+           round Whisker button logo would nearly fill the bar, but
+           xfce4-panel's icon-size is PER-PANEL only (upstream design):
+           the notification, pulseaudio, power and clipman plugins have
+           no per-plugin icon-size of their own (verified in their
+           binaries — all four size the button from the panel — and in
+           the bench, where an xfconf icon-size under plugin-N is
+           ignored), so at 35 they ALL rendered ~31-33px and Carlos
+           rejected the bar again. Reverted to 22: the whole bar renders
+           exactly as v1 (build #128), and the round serpent button
+           logo (full-bleed art, no transparent margin) renders at the
+           full 22px. A ~35px button with 22px right-side icons is not
+           possible in a single xfce4-panel panel. -->
       <property name="icon-size" type="int" value="22"/>
       <property name="square-icons" type="bool" value="true"/>
       <property name="symbolic-icons" type="bool" value="true"/>
@@ -132,10 +174,20 @@
     <property name="plugin-7" type="string" value="pulseaudio"/>
     <property name="plugin-8" type="string" value="power-manager-plugin"/>
     <property name="plugin-9" type="string" value="clipman"/>
+    <!-- Clock: stock xfce4-panel clock plugin, digital %R (24h), exactly
+         as v1 — EXCEPT the left-click action. The clock plugin's own
+         supported "command" property (verified in the configure dialog
+         embedded in libclock.so, xfce4-panel 4.20.8: "If set, this
+         command is run when the plugin is left-clicked, instead of
+         displaying the default calendar") runs venom-calendario, the
+         big Venom calendar in Cinnamon style (Carlos, Dec 8, 2026: the
+         stock XFCE calendar popup is "muito feio"). The displayed clock
+         itself is untouched: same plugin, same format, same position. -->
     <property name="plugin-10" type="string" value="clock">
       <property name="mode" type="uint" value="2"/>
       <property name="digital-format" type="string" value="%R"/>
       <property name="tooltip-format" type="string" value="%A, %d %B %Y"/>
+      <property name="command" type="string" value="venom-calendario"/>
     </property>
     <property name="plugin-11" type="string" value="showdesktop"/>
   </property>
