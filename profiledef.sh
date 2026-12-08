@@ -34,4 +34,5 @@ file_permissions=(
   ["/usr/local/bin/venom"]="0:0:755"
   ["/usr/local/bin/venom-os-release"]="0:0:755"
   ["/usr/local/bin/venom-installer"]="0:0:755"
+  ["/usr/local/bin/venom-nightlight"]="0:0:755"
 )
