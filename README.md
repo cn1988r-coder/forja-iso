@@ -1,10 +1,11 @@
 # Venom OS — ISO profile
 
 Build profile for the **Venom OS** live ISO: Brazilian-only, XFCE,
-always the LTS kernel, installer is upstream Calamares, store is Shelly
+always the LTS kernel, installer is Venom's own graphical installer
+(`venom-installer`), store is Shelly
 ("Loja Venom"). The profile root is this repository root (flat layout):
 `profiledef.sh`, `packages.x86_64`, `pacman.conf`, `airootfs/`,
-`syslinux/`, `efiboot/`, `calamares/`, `scripts/`.
+`syslinux/`, `efiboot/`, `branding/`, `scripts/`.
 
 The layout is a flat archiso profile structure; the build itself uses
 plain upstream archiso (`mkarchiso` from the `archiso` package) with
@@ -16,7 +17,7 @@ it is identified, branded or credited in the system.
 ## Hard rules
 
 - **Brazilian-only**: live session is `pt_BR.UTF-8` only, keyboard
-  ABNT2 (`br` / `abnt2` / `abnt2`); Calamares opens in Portuguese.
+  ABNT2 (`br` / `abnt2` / `abnt2`); the installer opens in Portuguese.
 - **Always LTS kernel**: `linux-lts` + `linux-lts-headers` everywhere;
   the regular `linux` package is blocked by `IgnorePkg = linux` in
   every pacman.conf. Syslinux and systemd-boot entries boot
@@ -25,11 +26,11 @@ it is identified, branded or credited in the system.
   Materia-dark + Venom icons (blue tray icons) + Bibata-Modern-Classic, Noto Sans.
 - **Apps only**: Firefox, Shelly (as "Loja Venom"), Timeshift,
   Venom Mensagens. No LibreOffice, no Pamac, no Snap — Flatpak yes.
-- **Installer installs Venom only**: Calamares runs
-  `venom-pacstrap` (shellprocess@pacstrap) with the full Venom
+- **Installer installs Venom only**: `venom-installer` runs
+  `venom-pacstrap` with the full Venom
   manifest; the locks in `venom-pacstrap` and `venom-apply-desktop`
   refuse to install a bare system or a stock-looking desktop.
-  `scripts/check-calamares.sh` asserts all of this, including that
+  `scripts/check-venom.sh` asserts all of this, including that
   no branding, package, repository or configuration from the base
   distribution reaches the live or the installed system (the base
   stays only a base, never identified).
@@ -42,11 +43,11 @@ it is identified, branded or credited in the system.
 Inside an Arch Linux system or container:
 
 ```sh
-bash scripts/check-calamares.sh   # static checks (needs python3-yaml)
+bash scripts/check-venom.sh   # static checks (needs python3-yaml)
 bash scripts/build-aur-packages.sh  # builds papirus-folders,
                                     # python-clickgen, bibata-cursor-theme,
-                                    # calamares, shelly, grub-btrfs-git,
-                                    # ckbcomp into /repo and stages the
+                                    # shelly, grub-btrfs-git
+                                    # into /repo and stages the
                                     # venom-mensagens package there
 bash scripts/build-iso.sh           # assembles the profile and runs mkarchiso
 ```

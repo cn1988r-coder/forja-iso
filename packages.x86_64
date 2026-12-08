@@ -1,7 +1,7 @@
 # Venom OS live ISO package list (complete: no base profile is copied
 # underneath, unlike the old Arch profile which started from archiso's
 # releng). AUR packages (papirus-folders, bibata-cursor-theme,
-# calamares, shelly, grub-btrfs-git, ckbcomp) are NOT listed here:
+# shelly, grub-btrfs-git) are NOT listed here:
 # scripts/build-iso.sh appends them from the locally built /repo.
 # The live system runs the LTS kernel only — the regular `linux`
 # package must never appear here (see IgnorePkg in pacman.conf).

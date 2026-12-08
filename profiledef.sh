@@ -7,8 +7,8 @@
 # pacman.conf, airootfs/, syslinux/ and efiboot/ live here, and
 # scripts/build-iso.sh assembles them into an ISO with plain upstream
 # archiso (mkarchiso from the `archiso` package) — NOT a forked mkarchiso.
-# The live system is XFCE with LightDM; the installer is upstream
-# Calamares (AUR 3.4.2-2) with Venom's own config under calamares/.
+# The live system is XFCE with LightDM; the installer is Venom's own
+# graphical installer (venom-installer, in airootfs/usr/local/bin).
 
 iso_name="venom"
 iso_label="VENOM_$(date +%Y%m)"
