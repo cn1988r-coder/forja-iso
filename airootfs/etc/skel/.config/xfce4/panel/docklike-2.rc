@@ -1,5 +1,5 @@
 # Venom OS docklike pinned apps (xfce4-docklike-plugin, panel plugin-2).
-# Thunar, Firefox, XFCE Terminal, Ferdium (WhatsApp and other chats) and
+# Thunar, Firefox, XFCE Terminal, Venom Mensagens (WhatsApp + Telegram) and
 # the Settings gear (xfce-settings-manager — pinned here, not a separate
 # launcher plugin, so its window groups under the gear instead of
 # duplicating beside it, as Carlos reported on build #119).
@@ -8,7 +8,7 @@
 # pinned icons sit evenly spaced, never piled on top of each other.
 [user]
 showPreviews=true
-pinned=thunar;firefox;xfce4-terminal;ferdium;xfce4-settings-manager
+pinned=thunar;firefox;xfce4-terminal;venom-mensagens;xfce4-settings-manager
 indicatorStyle=1
 inactiveIndicatorStyle=1
 forceIconSize=false
